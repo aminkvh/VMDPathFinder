@@ -21,6 +21,10 @@ user reaches it.
                    Reads as empty (or throws), silently. Hit for real when the
                    HOLE panel moved into a notebook page and two procs kept
                    using $_runpanel without declaring it.
+  catch-result     `catch {cmd} v` with its return code dropped, then $v tested
+                   as a result (llength, ne "", invoked). On a throw v is the
+                   error message: the Pore Profile CSV exported one as its
+                   property column (issue #5).
 
 Usage:  tcl_lint.py FILE      -> prints findings, exit 1 if any
 """
@@ -168,6 +172,29 @@ def main():
                 findings.append(("undeclared-var", idx + 1,
                                  f"{name} reads ${v} without `variable {v}`"))
 
+    # --- catch-result ----------------------------------------------------------
+    # `catch {cmd} v` as a statement throws away the return code, and on an
+    # error v holds the error MESSAGE. A later `llength $v`, `$v ne ""` or
+    # `$v method` then takes the message for the result: a multi-word message
+    # passes a length check and its words become data. Using v as a message
+    # (string match, error) is fine, so only result-style tests are flagged.
+    for idx, name, body in proc_bodies(lines):
+        for k, l in enumerate(body):
+            if l.lstrip().startswith("#"):
+                continue
+            for m in re.finditer(r'(?:^|[;{])\s*catch\s+\{.*?\}\s+([A-Za-z_]\w*)\s*(?=$|[;}])', l):
+                pre = l[:m.start(1)]
+                if "[catch" in pre[max(0, pre.rfind("catch") - 1):]:
+                    continue
+                v = m.group(1)
+                rest = "\n".join([l[m.end():]] + body[k + 1:])
+                use = re.search(r'llength\s+\$' + v + r'\b|\$' + v + r'\s+(?:ne|eq|!=|==)\s+(?:""|\{\})'
+                                r'|(?:^|[;{\[])\s*\$' + v + r'\s+[a-z]', rest, re.M)
+                if use:
+                    findings.append(("catch-result", idx + k + 1,
+                                     f"{name}: catch result code dropped, ${v} later "
+                                     f"tested as a result: {l.strip()[:60]}"))
+
     # no-BS audit: narrative/history comments. Ratcheted - the existing backlog
     # is allowed, growth is not.
     nobs = check_nobs(path, lines)
@@ -176,7 +203,7 @@ def main():
             findings.append(("no-BS", ln, f"narrative/history comment: {txt}"))
 
     if not findings:
-        print("  clean: no switch-comment, switch-parity, dead-callback, bare-mathfunc, "
+        print("  clean: no switch-comment, switch-parity, dead-callback, bare-mathfunc, catch-result, "
               f"undeclared-var or no-BS findings ({len(nobs)}/{NOBS_BASELINE} "
               "narrative comments, not growing)")
         return 0

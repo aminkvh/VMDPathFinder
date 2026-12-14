@@ -33,7 +33,22 @@ else
     echo "$out" | sed 's/^/       /'
 fi
 
-# ---- 2. runtime: every switch-dispatch metadata proc actually returns ----
+# ---- 2. Pore Profile CSV property column (tclsh only, real proc + stubs) ----
+# The scheme went to compute_hydro_profile's facing_override slot, and the
+# thrown error's message was exported as the column (issue #5).
+TCLSH=${TCLSH:-tclsh}
+if command -v "$TCLSH" >/dev/null 2>&1; then
+    if out=$("$TCLSH" "$DIR/profile_property_series.tcl" "$SRC" 2>&1); then
+        ok "profile CSV property column: right argument slots, no error text as data"
+    else
+        bad "profile CSV property column:"
+        echo "$out" | grep -v '^PASS' | sed 's/^/          /'
+    fi
+else
+    echo "  SKIP  profile CSV property column (no tclsh on PATH)"
+fi
+
+# ---- 3. runtime: every switch-dispatch metadata proc actually returns ----
 VMD=${VMD:-vmd}
 # The static lint above needs only tclsh; this half needs a real VMD. Without
 # one it must SKIP (per-assertion form - the group still ran its static half),

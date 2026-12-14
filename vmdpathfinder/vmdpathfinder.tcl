@@ -34943,9 +34943,10 @@ proc ::VMDPathFinder::compute_hydro_profile {molid frame sph_file {facing_overri
     # When "Accurate 3D coloring" is on, read the SAME true-3D per-sphere values
     # the surface itself is painted with, instead of compute_sphere_hydro's own
     # axial Nadaraya-Watson pass - so Profile Fill agrees exactly with the 3D
-    # surface for the same frame/scheme. facing_override is never passed
-    # non-empty by any caller today, so deferring to live state(hydro_facing) is
-    # safe; falls back to the axial path on any mismatch/failure.
+    # surface for the same frame/scheme. Only used when facing_override is
+    # empty (the 3D values follow live state(hydro_facing)); the CHAP
+    # hydrophobicity panel passes 1 and takes the axial path. Falls back to the
+    # axial path on any mismatch/failure.
     set hvals {}
     if {$facing_override eq "" && [hydro3d_props_fast_available $_scheme]} {
         set hvals [compute_hydro3d_props_for_frame $molid $frame $_scheme]
@@ -46576,7 +46577,7 @@ proc ::VMDPathFinder::_count_permeation_pore {molid ionsel zlo zhi {protein_sel 
     set nions [$sel num]
     if {$nions == 0} { catch {$sel delete}; return {} }
     set axes [_perm_pore_axes $molid $nf]
-    set psel ""; catch {atomselect $molid $protein_sel} psel
+    if {[catch {atomselect $molid $protein_sel} psel]} { set psel "" }
     $sel frame 0
     set com0 {0.0 0.0 0.0}
     if {$psel ne ""} { $psel frame 0; catch {set com0 [measure center $psel]} }
@@ -46692,8 +46693,7 @@ proc ::VMDPathFinder::count_permeation {molid ionsel axis zlo zhi {protein_sel p
     set nions [$sel num]
     if {$nions == 0} { catch {$sel delete}; return {} }
     set aidx [dict get {x 0 y 1 z 2} $axis]
-    set psel ""
-    catch {atomselect $molid $protein_sel} psel
+    if {[catch {atomselect $molid $protein_sel} psel]} { set psel "" }
     # frame 0: reference coordinate (COM-relative) + initial bulk label
     $sel frame 0
     set pcom0 0.0
@@ -47479,7 +47479,7 @@ proc ::VMDPathFinder::_ion_flow_scan {molid frame_ref {with_water 0}} {
         catch {vmdcon -info "VMDPathFinder ionflow DEBUG: sphere-cache+scan_r build = [expr {$_DBG_t1-$_DBG_t0}]ms ([llength $_sphf_sorted] analyzed frames)"}
     }
 
-    set psel ""; catch {atomselect $molid protein} psel
+    if {[catch {atomselect $molid protein} psel]} { set psel "" }
     # Scan the frames the analysis covers - first to last analysed frame - not
     # the whole trajectory: a run on frames 1:11 must not report frame 0.
     lassign [_ion_flow_frame_span $molid] _f_lo _f_hi
@@ -55978,14 +55978,17 @@ proc ::VMDPathFinder::_profile_property_series {frame} {
         if {$_pf eq "" || ![dict exists $_pf xvalues]} { return {} }
         return [list [dict get $_pf xvalues] [dict get $_pf yvalues] radius_watermelon]
     }
+    # Same calls as draw_profile_plot's Fill. On a throw, catch leaves the error
+    # MESSAGE in tr, so the return code decides, not the length of tr.
+    set pavg [expr {$sch eq "kr" ? "atom" : "residue"}]
     switch -- $sch {
-        esp    { catch {esp_profile $pmolid $frame $psph} tr }
-        gz     { catch {gz_profile $psph} tr }
-        pfdens { catch {pfdens_profile $frame $psph} tr }
-        dens   { catch {dens_profile $psph} tr }
-        default { catch {compute_hydro_profile $pmolid $frame $psph $sch} tr }
+        esp    { set rc [catch {esp_profile $pmolid $frame $psph} tr] }
+        gz     { set rc [catch {gz_profile $psph} tr] }
+        pfdens { set rc [catch {pfdens_profile $frame $psph} tr] }
+        dens   { set rc [catch {dens_profile $psph} tr] }
+        default { set rc [catch {compute_hydro_profile $pmolid $frame $psph "" $pavg $sch} tr] }
     }
-    if {[llength $tr] < 2} { return {} }
+    if {$rc || [llength $tr] < 2} { return {} }
     set cs {}; set hs {}
     foreach t $tr { lassign $t c r h; lappend cs $c; lappend hs $h }
     return [list $cs $hs $sch]
