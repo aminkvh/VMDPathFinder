@@ -627,17 +627,18 @@ chk "the dispatcher releases busy if the tunnel run throws" \
 # results (/tmp/vmdpathfinder_<pid>) and per-frame HOLE scratch
 # (/dev/shm/vmdpathfinder_<pid>_f<frame>) survived a killed session - the latter in
 # RAM. A dead pid is one that cannot exist; a live one is this process.
+set _sbase [::VMDPathFinder::get_temp_base]
 set _dead 999999
 while {[file isdirectory [file join / proc $_dead]]} { incr _dead }
 set _live [pid]
 set _made {}
 foreach _n [list vmdpathfinder_hole_$_dead vmdpathfinder_$_dead vmdpathfinder_${_dead}_f7] {
-    set _p [file join /tmp $_n]
+    set _p [file join $_sbase $_n]
     catch {file mkdir $_p}
     lappend _made $_p
 }
 foreach _n [list vmdpathfinder_hole_$_live vmdpathfinder_$_live vmdpathfinder_${_live}_f7] {
-    set _p [file join /tmp $_n]
+    set _p [file join $_sbase $_n]
     catch {file mkdir $_p}
     lappend _made $_p
 }
@@ -646,21 +647,21 @@ foreach _n [list vmdpathfinder_hole_$_live vmdpathfinder_$_live vmdpathfinder_${
 # that is what makes the sweep safe inside a PID namespace, where /proc cannot
 # see the owner and "absent" would otherwise mean "delete a live session's".
 foreach _n [list vmdpathfinder_hole_$_dead vmdpathfinder_$_dead vmdpathfinder_${_dead}_f7] {
-    catch {file mtime [file join /tmp $_n] [expr {[clock seconds] - 7200}]}
+    catch {file mtime [file join $_sbase $_n] [expr {[clock seconds] - 7200}]}
 }
 ::VMDPathFinder::_sweep_stale_tmpdirs
 set _dead_left 0
 foreach _n [list vmdpathfinder_hole_$_dead vmdpathfinder_$_dead vmdpathfinder_${_dead}_f7] {
-    if {[file isdirectory [file join /tmp $_n]]} { incr _dead_left }
+    if {[file isdirectory [file join $_sbase $_n]]} { incr _dead_left }
 }
 set _live_left 0
 foreach _n [list vmdpathfinder_hole_$_live vmdpathfinder_$_live vmdpathfinder_${_live}_f7] {
-    if {[file isdirectory [file join /tmp $_n]]} { incr _live_left }
+    if {[file isdirectory [file join $_sbase $_n]]} { incr _live_left }
 }
 chk "the sweeper removes all 3 layouts left by a dead session" $_dead_left 0
 # The age guard itself: a dead pid's FRESH scratch is left alone, because in a
 # PID namespace an unseeable-but-live owner looks exactly like a dead one.
-set _fresh [file join /tmp vmdpathfinder_hole_${_dead}_fresh]
+set _fresh [file join $_sbase vmdpathfinder_hole_${_dead}_fresh]
 catch {file mkdir $_fresh}
 lappend _made $_fresh
 ::VMDPathFinder::_sweep_stale_tmpdirs
@@ -720,7 +721,7 @@ file mkdir $_fj
 proc _mkjob {dir name body} {
     set f [file join $dir $name]
     set fh [open $f w]; puts $fh "#!/bin/sh"; puts $fh $body; close $fh
-    file attributes $f -permissions 0755
+    catch {file attributes $f -permissions 0755}   ;# run as `sh FILE`; Windows has no such option
     return [list $name [list |sh $f]]
 }
 set _jobs {}
@@ -739,6 +740,8 @@ set _sig [list [_mkjob $_fj sig.sh "kill -SEGV \$\$"]]
 chk "...and a job killed by a signal counts as failed" \
     [::VMDPathFinder::run_shell_pool $_sig 1 "fault-injection test" "job(s)"] 1
 catch {file delete -force $_fj}
+# MSYS sh leaves a core-dump note in the cwd when it is killed by SEGV.
+catch {file delete [file join [pwd] sh.exe.stackdump]}
 # The consumers must actually branch on that count.
 chk "the 3D-average path refuses to publish when any worker failed" \
     [string match "*_n3dfail > 0*" [info body ::VMDPathFinder::build_mean_hydro3d_average]] 1
@@ -6264,6 +6267,7 @@ if {[file exists $_capf]} {
         # The shipped script writes the header on its own line and the awk
         # APPENDS, so the header has to exist before the command runs.
         set _hh [open $_at w]
+        fconfigure $_hh -translation lf   ;# the shipped printf writes LF
         puts $_hh "coord\tradius\tcen_line_d\tsum_s_over_area\trequiv\tconn_s_over_area\trequiv_estim\tcap_rad"
         close $_hh
         set _rc [catch {exec sh -c $_cmd} _err]

@@ -1,0 +1,11 @@
+# LF everywhere, whatever core.autocrlf says. A CRLF checkout breaks the
+# shell scripts on Linux/macOS and MSYS2, the byte-identity tests, and
+# fixed-column inputs (PDB, radius and .sph files) read by awk and Fortran.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.dcd binary
+# Committed with CRLF on purpose (a recorded reference / a third-party export):
+# keep them byte-for-byte.
+vmdpathfinder/tests/fixtures/mole_reference/paths/test_paths.xml -text
+paper/benchmarks/results/tunnel_caver_threshold_transfer.csv -text

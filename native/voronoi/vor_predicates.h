@@ -52,6 +52,10 @@
 
 typedef __int128 vp_int;
 
+/* Quantised coordinate. Must be 64-bit on every platform: the super-tetrahedron
+   corners reach ~1e11 at VP_SCALE 1e5, and Windows (LLP64) has a 32-bit long. */
+typedef long long vp_coord;
+
 /* Overridable at build time so a second triangulator can be compiled from these
    same sources at a finer grid. The MOLE port needs one: MOLE jitters atoms by
    +-0.00005 A to force general position, which at SCALE 1000 is +-0.1 of a
@@ -70,17 +74,17 @@ typedef __int128 vp_int;
 
 /* Quantise one coordinate to the exact integer grid. Round-half-away-from-zero
    so the mapping is symmetric about 0 and independent of FP rounding mode. */
-long vp_quant(double x);
+vp_coord vp_quant(double x);
 
 /* 1 if every coordinate is representable without overflow, 0 otherwise. */
-int vor_pred_in_range(const long *p, int n3);
+int vor_pred_in_range(const vp_coord *p, int n3);
 
 /* Sign of the orientation determinant of a,b,c,d (each 3 scaled longs):
  *   > 0  d lies BELOW the plane abc  (abc counterclockwise seen from d)
  *   = 0  the four points are exactly coplanar
  *   < 0  d lies ABOVE
  * Exact: the returned sign is the true sign of the determinant. */
-int vp_orient3d(const long *a, const long *b, const long *c, const long *d);
+int vp_orient3d(const vp_coord *a, const vp_coord *b, const vp_coord *c, const vp_coord *d);
 
 /* Sign of the insphere determinant of a,b,c,d,e (each 3 scaled longs):
  *   > 0  e lies INSIDE the sphere through a,b,c,d
@@ -88,7 +92,7 @@ int vp_orient3d(const long *a, const long *b, const long *c, const long *d);
  *   < 0  e lies outside
  * Assumes orient3d(a,b,c,d) > 0; the caller must orient the tetrahedron first.
  * Exact. */
-int vp_insphere(const long *a, const long *b, const long *c,
-                const long *d, const long *e);
+int vp_insphere(const vp_coord *a, const vp_coord *b, const vp_coord *c,
+                const vp_coord *d, const vp_coord *e);
 
 #endif

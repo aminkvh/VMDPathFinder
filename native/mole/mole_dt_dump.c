@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     if (!fp) { fprintf(stderr, "cannot write %s\n", argv[2]); return 2; }
     fprintf(fp, "%d\n", m.npt);
     for (i = 0; i < m.npt + 4; i++)
-        fprintf(fp, "%ld %ld %ld\n", m.p[3*i], m.p[3*i+1], m.p[3*i+2]);
+        fprintf(fp, "%lld %lld %lld\n", m.p[3*i], m.p[3*i+1], m.p[3*i+2]);
     fclose(fp);
 
     ft = fopen(argv[3], "w");

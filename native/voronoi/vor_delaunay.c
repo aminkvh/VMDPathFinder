@@ -41,7 +41,7 @@ static void tet_orient(dt_mesh *m, int ti)
 
 /* Is p inside (or on) tetrahedron ti? If not, `exit_face` gets a face whose
    plane p lies beyond, which is the direction the walk should step. */
-static int tet_contains(const dt_mesh *m, int ti, const long *p, int *exit_face)
+static int tet_contains(const dt_mesh *m, int ti, const vp_coord *p, int *exit_face)
 {
     /* Substitution form: for a positively oriented tetrahedron, p is inside
        exactly when replacing each vertex in turn by p keeps the orientation
@@ -49,11 +49,11 @@ static int tet_contains(const dt_mesh *m, int ti, const long *p, int *exit_face)
        first went wrong - it silently reported every point as already present,
        so only the first insertion did anything. */
     const dt_tet *t = &m->t[ti];
-    const long *q[4];
+    const vp_coord *q[4];
     int i;
     for (i = 0; i < 4; i++) q[i] = PT(m, t->v[i]);
     for (i = 0; i < 4; i++) {
-        const long *save = q[i];
+        const vp_coord *save = q[i];
         int s;
         q[i] = p;
         s = vp_orient3d(q[0], q[1], q[2], q[3]);
@@ -67,7 +67,7 @@ static int tet_contains(const dt_mesh *m, int ti, const long *p, int *exit_face)
    between two tetrahedra on a tie, so no randomisation is needed; the step
    limit is a guard against a corrupted mesh, not against non-termination in
    correct operation. */
-static int locate(dt_mesh *m, const long *p)
+static int locate(dt_mesh *m, const vp_coord *p)
 {
     int ti = m->last, guard = 0, face;
     if (ti < 0 || ti >= m->nt || m->t[ti].dead) {
@@ -102,7 +102,7 @@ int dt_is_finite(const dt_mesh *m, int ti)
    reports every tetrahedron touching two or more super corners as always
    containing the query point, so the cavity swallows the whole mesh on each
    insertion and the triangulation never grows past four tetrahedra. */
-static int in_circumsphere(const dt_mesh *m, int ti, const long *p)
+static int in_circumsphere(const dt_mesh *m, int ti, const vp_coord *p)
 {
     const dt_tet *t = &m->t[ti];
     return vp_insphere(PT(m,t->v[0]), PT(m,t->v[1]), PT(m,t->v[2]),
@@ -113,7 +113,7 @@ static int in_circumsphere(const dt_mesh *m, int ti, const long *p)
    reachable from the seed. Exact predicates guarantee this set is connected
    and its boundary is star-shaped from p, which is what makes the naive
    flood-fill below correct. */
-static int build_cavity(dt_mesh *m, int seed, const long *p,
+static int build_cavity(dt_mesh *m, int seed, const vp_coord *p,
                         int **cav, int *ncav, int *cap)
 {
     int head = 0;
@@ -143,7 +143,7 @@ static int build_cavity(dt_mesh *m, int seed, const long *p,
 static int insert_point(dt_mesh *m, int pi, int **cav, int *cavcap,
                         int **nf, int *nfcap)
 {
-    const long *p = PT(m, pi);
+    const vp_coord *p = PT(m, pi);
     int seed = locate(m, p), ncav = 0, i, f, nnew = 0;
     if (seed < 0) return -1;
     if (!in_circumsphere(m, seed, p)) {
@@ -229,11 +229,11 @@ static int insert_point(dt_mesh *m, int pi, int **cav, int *cavcap,
 int dt_build(dt_mesh *m, const double *xyz, int n)
 {
     int i, rc = 0, *cav = NULL, *nf = NULL, cavcap = 0, nfcap = 0;
-    long lo[3], hi[3];
+    vp_coord lo[3], hi[3];
     memset(m, 0, sizeof(*m));
     if (n < 4) return -1;
     m->npt = n;
-    m->p = xa_malloc((size_t)(n + 4) * 3 * sizeof(long));
+    m->p = xa_malloc((size_t)(n + 4) * 3 * sizeof(vp_coord));
     if (!m->p) return -1;
     for (i = 0; i < 3 * n; i++) m->p[i] = vp_quant(xyz[i]);
     if (!vor_pred_in_range(m->p, 3 * n)) { free(m->p); m->p = NULL; return -2; }
@@ -250,7 +250,7 @@ int dt_build(dt_mesh *m, const double *xyz, int n)
        inside it, so no input can be cospherical with its corners in a way
        that matters. Kept well inside the predicate range. */
     {
-        long c[3], d = 0, k;
+        vp_coord c[3], d = 0, k;
         for (k = 0; k < 3; k++) { c[k] = (lo[k] + hi[k]) / 2; if (hi[k]-lo[k] > d) d = hi[k]-lo[k]; }
         if (d < 1000) d = 1000;
     /* 1000x, not 20x. At 20x the enclosing simplex is small enough that the

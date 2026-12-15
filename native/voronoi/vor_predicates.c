@@ -4,16 +4,16 @@
 #include <math.h>
 #include "vor_predicates.h"
 
-long vp_quant(double x)
+vp_coord vp_quant(double x)
 {
     double s = x * VP_SCALE;
     /* Round half away from zero, so the grid is symmetric about the origin and
        does not depend on the FP rounding mode. floor(x+0.5) would bias one way
        for negatives and make the predicates asymmetric under reflection. */
-    return (long)(s >= 0.0 ? floor(s + 0.5) : ceil(s - 0.5));
+    return (vp_coord)(s >= 0.0 ? floor(s + 0.5) : ceil(s - 0.5));
 }
 
-int vor_pred_in_range(const long *p, int n3)
+int vor_pred_in_range(const vp_coord *p, int n3)
 {
     int i;
     for (i = 0; i < n3; i++) {
@@ -74,7 +74,7 @@ static int vp_sign256(vp_i256 v)
     return v.lo != 0 ? 1 : 0;
 }
 
-int vp_orient3d(const long *a, const long *b, const long *c, const long *d)
+int vp_orient3d(const vp_coord *a, const vp_coord *b, const vp_coord *c, const vp_coord *d)
 {
     /* |ax-dx ay-dy az-dz|
        |bx-dx by-dy bz-dz|
@@ -89,8 +89,8 @@ int vp_orient3d(const long *a, const long *b, const long *c, const long *d)
                   + a3*(b1*c2 - b2*c1) );
 }
 
-int vp_insphere(const long *a, const long *b, const long *c,
-                const long *d, const long *e)
+int vp_insphere(const vp_coord *a, const vp_coord *b, const vp_coord *c,
+                const vp_coord *d, const vp_coord *e)
 {
     /* |ax-ex ay-ey az-ez |a-e|^2|
        |bx-ex ...                |

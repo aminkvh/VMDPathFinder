@@ -5,3 +5,5 @@ sos_triangle_fast
 
 # optimised HOLE install produced by build-hole-optimized.sh
 build/
+# Windows (MinGW) builds of the same artifacts
+*.exe

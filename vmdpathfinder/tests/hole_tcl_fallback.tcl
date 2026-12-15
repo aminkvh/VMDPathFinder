@@ -24,6 +24,8 @@ set SRC  [file join $HERE .. vmdpathfinder.tcl]
 set _exedir [expr {[info exists ::env(VMDPATHFINDER_HOLE_EXE_DIR)] && $::env(VMDPATHFINDER_HOLE_EXE_DIR) ne ""
                    ? $::env(VMDPATHFINDER_HOLE_EXE_DIR) : [file join $::env(HOME) hole2 exe]}]
 set REF  [file join $_exedir hole]
+# Windows builds are hole.exe; [file executable] does not add the suffix.
+if {![file exists $REF] && [file exists $REF.exe]} { set REF $REF.exe }
 
 set pass 0
 set fail 0
@@ -120,7 +122,7 @@ if {![file readable $PDB] || ![file readable $RAD]} {
         # job pool's run.sh does after cd'ing into the frame's directory.
         set tclsh [::VMDPathFinder::_hole_tcl_exe]
         cd $TMP
-        set rc [catch {exec {*}$tclsh $script {*}$args} out]
+        set rc [catch {exec $tclsh $script {*}$args} out]
         if {$rc} {
             no "fallback runs" $out
         } else {
@@ -208,6 +210,7 @@ set sphbin [file join $refdir sph_process]
 set tribin [file join $refdir sos_triangle]
 foreach {v alt} [list sphbin sph_process tribin sos_triangle] {
     if {![file executable [set $v]]} { set $v [file join $_exedir $alt] }
+    if {![file exists [set $v]] && [file exists [set $v].exe]} { set $v [set $v].exe }
 }
 set sphin [file join $TMP hole_out.sph]
 if {![file executable $sphbin] || ![file executable $tribin]} {
@@ -225,7 +228,7 @@ if {![file executable $sphbin] || ![file executable $tribin]} {
         set bargs [list -sos -dotden 4]
         if {$cflag} { lappend bargs -color }
         catch {exec {*}[list $sphbin {*}$bargs $sphin b_$tag.sos] >/dev/null 2>@1}
-        set rc [catch {exec {*}$tclsh $script --sph-process 4 $cflag $sphin t_$tag.sos} e]
+        set rc [catch {exec $tclsh $script --sph-process 4 $cflag $sphin t_$tag.sos} e]
         if {$rc} {
             no ".sos ($tag) built" $e
         } elseif {![file exists "b_$tag.sos"]} {
@@ -247,7 +250,7 @@ if {![file executable $sphbin] || ![file executable $tribin]} {
             set bargs [list -sos -dotden 4]
             if {$cflag} { lappend bargs -color }
             catch {exec {*}[list $sphbin {*}$bargs $capkept b_$tag.sos] >/dev/null 2>@1}
-            set rc [catch {exec {*}$tclsh $script --sph-process 4 $cflag $capkept t_$tag.sos} e]
+            set rc [catch {exec $tclsh $script --sph-process 4 $cflag $capkept t_$tag.sos} e]
             if {$rc} {
                 no ".sos ($tag) built" $e
             } elseif {![file exists "b_$tag.sos"]} {
@@ -275,7 +278,7 @@ if {![file executable $sphbin] || ![file executable $tribin]} {
         }
         close $fh; close $fo
         catch {exec $tribin --sos-smooth b_sm.sos 2.0 b_color.sos shifted.sos b_color.sos >/dev/null 2>@1}
-        set rc [catch {exec {*}$tclsh $script --sos-smooth t_sm.sos 2.0 b_color.sos shifted.sos b_color.sos} e]
+        set rc [catch {exec $tclsh $script --sos-smooth t_sm.sos 2.0 b_color.sos shifted.sos b_color.sos} e]
         if {$rc} {
             no ".sos smoothed" $e
         } else {
@@ -287,7 +290,7 @@ if {![file executable $sphbin] || ![file executable $tribin]} {
     }
     if {[file exists [file join $TMP b_color.sos]]} {
         catch {exec sh -c "[list $tribin] -s < b_color.sos > b.plot 2>/dev/null"}
-        set rc [catch {exec {*}$tclsh $script --sos-triangle b_color.sos t.plot} e]
+        set rc [catch {exec $tclsh $script --sos-triangle b_color.sos t.plot} e]
         if {$rc} {
             no ".plot built" $e
         } else {
@@ -334,7 +337,7 @@ if {$hdr_plugin eq "" || $hdr_driver eq ""} {
     set logf [file join $fdir hole_out.txt]
     # A REAL radius file, so the failure under test is the empty PDB and not the
     # missing-radius refusal checked below.
-    catch {exec {*}[::VMDPathFinder::_hole_tcl_exe] $script -pdb empty.pdb \
+    catch {exec [::VMDPathFinder::_hole_tcl_exe] $script -pdb empty.pdb \
                -rad [file join $TMP s.rad] -sph out.sph -tsv hole_profile.tsv > $logf 2>@1}
     cd $cwd
     set n 0
@@ -351,7 +354,7 @@ if {$hdr_plugin eq "" || $hdr_driver eq ""} {
     # does not reach inside the frame's subprocess.
     cd $fdir
     set radlog [file join $fdir rad_out.txt]
-    catch {exec {*}[::VMDPathFinder::_hole_tcl_exe] $script -pdb [file join $TMP in.pdb] \
+    catch {exec [::VMDPathFinder::_hole_tcl_exe] $script -pdb [file join $TMP in.pdb] \
                -rad no_such_file.rad -sph r.sph -tsv r.tsv > $radlog 2>@1}
     cd $cwd
     set rwhy ""

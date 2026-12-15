@@ -1046,13 +1046,16 @@ if [ -x "$MOLE_ENGINE" ]; then
         # .NET's ToString("0.00") rounds half AWAY FROM ZERO; Python's %.2f rounds
         # half to even. 24.5250 is exactly a midpoint, so the wrong rounding here
         # invents a disagreement that is not in the engine - it did, once.
+        # Paths go in as argv, not spliced into the source: MSYS converts argv
+        # for a native Windows python, but not a /tmp path inside a string.
         match=$(python3 -c "
+import sys
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 def net2(x): return str(Decimal(repr(x)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
-o=Counter(net2(float(l.split()[3])) for l in open('$TMP/kt.txt') if l.startswith('T '))
-m=Counter(l.strip().split(',')[1] for l in list(open('$REFKX5/tunnels.csv'))[1:])
-print(sum((o&m).values()))")
+o=Counter(net2(float(l.split()[3])) for l in open(sys.argv[1]) if l.startswith('T '))
+m=Counter(l.strip().split(',')[1] for l in list(open(sys.argv[2]))[1:])
+print(sum((o&m).values()))" "$TMP/kt.txt" "$REFKX5/tunnels.csv")
         if [ "$got" = "$want" ] && [ "$match" -ge 59 ]; then
             ok "1KX5: $got tunnels (MOLE $want), $match lengths match"
         else

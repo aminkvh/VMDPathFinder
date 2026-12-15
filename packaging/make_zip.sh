@@ -95,5 +95,25 @@ if [ -n "${VMDPATHFINDER_BINARIES_DIR:-}" ]; then
 fi
 
 rm -f "$DIR/vmdpathfinder.zip"
-( cd "$DIR/build" && find VMDPathFinder -type f | LC_ALL=C sort | zip -q -X "$DIR/vmdpathfinder.zip" -@ )
+if command -v zip >/dev/null 2>&1; then
+    ( cd "$DIR/build" && find VMDPathFinder -type f | LC_ALL=C sort | zip -q -X "$DIR/vmdpathfinder.zip" -@ )
+else
+    # Git for Windows ships unzip but not zip. Same archive from Python's
+    # zipfile: sorted names, fixed timestamps, unix modes (install.sh stays
+    # executable).
+    python3 - "$DIR/build" "$DIR/vmdpathfinder.zip" <<'PYZIP'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+names = sorted(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+               for d, _, fs in os.walk(root) for f in fs)
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for n in names:
+        zi = zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.create_system = 3
+        zi.external_attr = (0o755 if n.endswith(".sh") else 0o644) << 16
+        with open(os.path.join(root, n), "rb") as fh:
+            z.writestr(zi, fh.read())
+PYZIP
+fi
 echo "vmdpathfinder.zip: $(unzip -l "$DIR/vmdpathfinder.zip" | tail -1 | awk '{print $2}') files, $(du -h "$DIR/vmdpathfinder.zip" | cut -f1)"

@@ -32,11 +32,16 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 UP="upstream/sos_triangle.c"
 if [ ! -f "$UP" ]; then
     UP="$T/upstream_sos_triangle.c"
-    curl -fsSL "https://raw.githubusercontent.com/osmart/hole2/master/src/sos_triangle.c" -o "$UP"         || { echo "SKIP: no local upstream/sos_triangle.c and the fetch failed - stock-vs-fast identity not checked"; exit 0; }
+    _ref=$(sed -n 's/^HOLE2_REF="\${HOLE2_REF:-\([0-9a-f]*\)}"$/\1/p' build-vmdpathfinder-optimized.sh)
+    curl -fsSL "https://raw.githubusercontent.com/osmart/hole2/${_ref:-master}/src/sos_triangle.c" -o "$UP"         || { echo "SKIP: no local upstream/sos_triangle.c and the fetch failed - stock-vs-fast identity not checked"; exit 0; }
 fi
 $CC $CFLAGS -o "$T/stock" "$UP" -lm
 sed 's/#define MAX_COORD 30000/#define MAX_COORD 200000/' "$UP" > "$T/big.c"
-$CC $CFLAGS -o "$T/stockplus" "$T/big.c" -lm
+# MAX_COORD 200000 puts the stock code's arrays past Windows' 1 MB default
+# stack (Linux gives 8 MB): it dies with no output there unless the stack is raised.
+_bigstack=""
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) _bigstack="-Wl,--stack,268435456" ;; esac
+$CC $CFLAGS $_bigstack -o "$T/stockplus" "$T/big.c" -lm
 $CC $CFLAGS -o "$T/fast" sos_triangle_fast.c -lm -lpthread
 
 pass=0; fail=0; overflow=0

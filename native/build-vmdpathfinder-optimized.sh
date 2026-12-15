@@ -37,7 +37,20 @@ mkdir -p "$OUT" || { echo "cannot create output directory $OUT" >&2; exit 1; }
 OUT="$(cd "$OUT" && pwd)" || exit 1
 CC="${CC:-cc}"
 OPT="${OPT:--O2}"
-HOLE_FFLAGS="$OPT -fd-lines-as-comments -fbackslash -std=legacy"
+# Windows (MSYS2/MinGW-w64): link statically. A dynamic build needs
+# libgfortran/libgomp/libwinpthread DLLs that exist only inside MSYS2, so the
+# binaries fail to start from VMD launched normally. FFLAGS is passed on make's
+# command line, which also replaces the Makefile's own -static-libgfortran.
+# The stack reserve: Windows gives the main thread 1 MB (Linux 8 MB), and in
+# a parallel CONNOLLY region the main thread holds the same ~2.8 MB per-thread
+# arrays as every worker (OMP_STACKSIZE sizes only the workers) - without it
+# hole.exe dies with a stack overflow (0xC00000FD) as soon as it runs threaded.
+# Reserved address space, not memory: pages are committed only as used.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) STATIC_LINK="-static -Wl,--stack,268435456" ;;
+  *) STATIC_LINK="" ;;
+esac
+HOLE_FFLAGS="$OPT -fd-lines-as-comments -fbackslash -std=legacy${STATIC_LINK:+ $STATIC_LINK}"
 # Default -O2: portable binaries AND byte-identical sos_triangle output (the fork's
 # correctness is verified at -O2). For ~7% more speed on THIS machine only you may
 # set OPT="-O2 -march=native", but native binaries are NOT portable to other CPUs,
@@ -73,7 +86,9 @@ _probe="$(mktemp -d)"
 # Fortran, sos_triangle_fast's slice loop in C. Missing OpenMP is not fatal -
 # both fall back to serial - so this warns rather than stops.
 printf 'program p\n!$ integer :: t\nend program p\n' > "$_probe/omp.f90"
+FC_OMP=yes
 if ! "$FC" -fopenmp -o "$_probe/ompf" "$_probe/omp.f90" >/dev/null 2>&1; then
+  FC_OMP=no
   echo ">> WARNING: $FC has no working -fopenmp; CONNOLLY/CAPSULE will build serial." >&2
 fi
 printf 'int main(void){return 0;}\n' > "$_probe/omp.c"
@@ -140,11 +155,11 @@ echo ">> Building sos_triangle_fast ($OPT) ..."
 # sos_triangle. Omitting them here built a binary that answered no to every
 # sos_triangle_has_feature probe, so the plugin silently took its slow paths.
 MULTI="-DVMDPATHFINDER_MULTICALL $HERE/nm/nm_search.c $HERE/nm/mesh_csg.c $HERE/conn_lobes.c"
-if $CC $OPT -fopenmp -o "$HERE/sos_triangle_fast" "$HERE/sos_triangle_fast.c" $MULTI \
+if $CC $OPT $STATIC_LINK -fopenmp -o "$HERE/sos_triangle_fast" "$HERE/sos_triangle_fast.c" $MULTI \
         "$HERE/voronoi/vor_predicates.c" "$HERE/voronoi/vor_delaunay.c" -lm -lpthread 2>/dev/null; then
   echo "   (OpenMP enabled)"
 else
-  $CC $OPT -o "$HERE/sos_triangle_fast" "$HERE/sos_triangle_fast.c" $MULTI \
+  $CC $OPT $STATIC_LINK -o "$HERE/sos_triangle_fast" "$HERE/sos_triangle_fast.c" $MULTI \
         "$HERE/voronoi/vor_predicates.c" "$HERE/voronoi/vor_delaunay.c" -lm -lpthread
   echo "   (serial, no OpenMP)"
 fi
@@ -162,6 +177,9 @@ cp -f "$HERE/sos_triangle_fast" "$OUT/sos_triangle"       # fast one becomes THE
 # thread counts. One "patch=" line per patched source file.
 OMP_OK=no
 if ldd "$OUT/hole" 2>/dev/null | grep -qi "libgomp"; then OMP_OK=yes; fi
+# A static binary has no libgomp to find: OpenMP is in it when the compiler
+# probe passed (the patched Makefile always compiles the parallel files with it).
+if [ -n "$STATIC_LINK" ] && [ "$FC_OMP" = yes ]; then OMP_OK=yes; fi
 {
   echo "vmdpathfinder_accel_manifest 1"
   echo "built $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
@@ -229,7 +247,7 @@ echo ">> Building mole_tunnel_engine ($OPT) ..."
 # happened is "silently kept the old one".
 rm -f "$OUT/mole_tunnel_engine"
 MOLE_SRC="mole/mole_main.c mole/mole_tunnel.c mole/mole_lining.c mole/mole_complex.c mole/mole_dh.c mole/mole_rng.c voronoi/vor_delaunay.c voronoi/vor_predicates.c"
-if ( cd "$HERE" && $CC $OPT -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
+if ( cd "$HERE" && $CC $OPT $STATIC_LINK -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
        -o "$OUT/mole_tunnel_engine" $MOLE_SRC -lm ); then
   echo ">> Built mole_tunnel_engine (tunnel mode)."
 else

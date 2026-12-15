@@ -40,7 +40,7 @@ typedef struct {
 } dt_tet;
 
 typedef struct {
-    long  *p;        /* 3 * (npt + 4) quantised coordinates */
+    vp_coord *p;        /* 3 * (npt + 4) quantised coordinates */
     int    npt;      /* real points; the 4 super corners follow */
     dt_tet *t;
     int    nt, cap;

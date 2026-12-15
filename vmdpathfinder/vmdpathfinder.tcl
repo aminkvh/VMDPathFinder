@@ -869,14 +869,32 @@ proc ::VMDPathFinder::install {} {
     }
 }
 
+proc ::VMDPathFinder::_windows_live_pids {} {
+    # Windows has no /proc: ONE tasklist listing gives every running pid, as a
+    # dict pid -> 1. Returns "" when the listing cannot be trusted - tasklist
+    # missing or failing, or a listing that does not contain this very process -
+    # and the sweeper then deletes nothing.
+    if {[catch {exec -ignorestderr -- tasklist /NH /FO CSV} out]} { return "" }
+    set live [dict create]
+    foreach line [split $out \n] {
+        if {[regexp {^"[^"]*","(\d+)"} $line -> p]} { dict set live $p 1 }
+    }
+    if {![dict exists $live [pid]]} { return "" }
+    return $live
+}
+
 proc ::VMDPathFinder::_sweep_stale_tmpdirs {} {
     # Reclaims /tmp/vmdpathfinder_* scratch dirs (named vmdpathfinder_<type>_<pid>[_<ms>]) orphaned
     # by a crashed/killed VMD session, so they don't accumulate and fill /tmp. Deletes a
-    # dir only when its owning pid is no longer alive (via /proc, Linux-only), so a
-    # concurrent VMD instance's in-flight temp is never touched. No /proc (e.g. macOS) =
-    # does nothing, since a live dir mistaken for stale would delete a running analysis.
+    # dir only when its owning pid is no longer alive (via /proc on Linux, one
+    # tasklist listing on Windows), so a concurrent VMD instance's in-flight temp is
+    # never touched. Neither (e.g. macOS) = does nothing, since a live dir
+    # mistaken for stale would delete a running analysis.
     # Best-effort and silent; run once at first GUI open.
-    if {![file isdirectory /proc]} { return }
+    # Windows is decided by platform, never by a stray C:\proc folder.
+    set _win [expr {$::tcl_platform(platform) eq "windows"}]
+    if {!$_win && ![file isdirectory /proc]} { return }
+    set _winlive ""
     # THREE naming layouts exist, and the sweeper originally understood only the
     # first, so the other two accumulated after a killed session - the /dev/shm
     # one in RAM:
@@ -893,7 +911,15 @@ proc ::VMDPathFinder::_sweep_stale_tmpdirs {} {
     # including a running session's, while its own scratch was still in use.
     # The first integer after a non-numeric <type> is the pid in both the
     # 3-part and 4-part layouts.
-    foreach base {/tmp /dev/shm} {
+    #
+    # get_temp_base as well: scratch lands there under TMPDIR, and on Windows
+    # (%TEMP%), where neither /tmp nor /dev/shm exists.
+    set _bases {/tmp /dev/shm}
+    catch {
+        set _tb [file normalize [get_temp_base]]
+        if {$_tb ni $_bases} { lappend _bases $_tb }
+    }
+    foreach base $_bases {
         if {![file isdirectory $base]} { continue }
         foreach d [glob -nocomplain -directory $base -type d vmdpathfinder_*] {
             set parts [lrange [split [file tail $d] _] 1 end]
@@ -907,16 +933,23 @@ proc ::VMDPathFinder::_sweep_stale_tmpdirs {} {
                 }
             }
             if {![string is integer -strict $pid]} { continue }
-            # Owner still running - never touch a live session's temp.
-            if {[file isdirectory [file join / proc $pid]]} { continue }
             # /proc is not proof. In a PID namespace (a container) the process's /proc
             # cannot see the owner at all, so "absent" would mean "delete a
             # LIVE session's scratch". An age guard makes that unreachable: a
             # running session writes to its scratch, so anything untouched for
             # an hour is not in use, whatever /proc says. Costs only that a
-            # crashed session's scratch survives its first hour.
+            # crashed session's scratch survives its first hour. Checked
+            # first so the Windows listing is only taken when a candidate exists.
             if {![catch {file mtime $d} _mt]
                 && [clock seconds] - $_mt < 3600} { continue }
+            # Owner still running - never touch a live session's temp.
+            if {$_win} {
+                if {$_winlive eq ""} {
+                    set _winlive [_windows_live_pids]
+                    if {$_winlive eq ""} { return }
+                }
+                if {[dict exists $_winlive $pid]} { continue }
+            } elseif {[file isdirectory [file join / proc $pid]]} { continue }
             catch {file delete -force $d}
         }
     }
@@ -17389,8 +17422,11 @@ proc ::VMDPathFinder::_hole_tcl_exe {} {
     # Same auto_execok probe the AMISE workers use. A machine with no HOLE
     # binary usually still has tclsh; when it does not, the fallback declines
     # rather than freezing VMD with an in-process 40 s search.
+    # auto_execok returns a LIST: a path with a space (Windows: C:/Program
+    # Files/Git/...) comes back braced, and the braces then reach the shell
+    # through shell_quote. Return the one path, never the list.
     foreach c {tclsh tclsh8.6 tclsh8.5} {
-        set p [auto_execok $c]
+        set p [lindex [auto_execok $c] 0]
         if {$p ne ""} { return $p }
     }
     return ""
@@ -17833,7 +17869,7 @@ proc ::VMDPathFinder::_hole_tcl_script {} {
     }
     set ok 0
     set out ""
-    if {[catch {exec {*}$exe $path} out]} {
+    if {[catch {exec $exe $path} out]} {
         if {[string match "*usage: tclsh SCRIPT*" $out]} { set ok 1 }
     }
     if {!$ok} {
@@ -18920,14 +18956,25 @@ proc ::VMDPathFinder::_csg_server_ask {request} {
     # One request line to the resident mesher; its reply, "" when it could not
     # be reached (the channel is reopened once).
     variable _csg_chan
+    variable _csg_serve_mute
     set exe [tool_path mesh_csg]
     if {$exe eq ""} { return "" }
+    if {[info exists _csg_serve_mute($exe)]} { return "" }
     for {set attempt 0} {$attempt < 2} {incr attempt} {
         if {$_csg_chan eq ""} {
             if {[catch {
                 set _csg_chan [open [list |$exe {*}[tool_args mesh_csg] --serve] r+]
-                fconfigure $_csg_chan -buffering line -blocking 1 -translation lf
+                fconfigure $_csg_chan -buffering line -blocking 1 -translation {auto lf}
             }]} { set _csg_chan ""; return "" }
+            if {![_csg_server_answers]} {
+                # A mesher built before its serve loop flushed: on Windows its
+                # replies stay buffered and the blocking gets below would never
+                # return. Use the per-frame path for this binary instead.
+                set _csg_serve_mute($exe) 1
+                catch {vmdcon -warn "VMDPathFinder: $exe does not answer in --serve mode; rebuild it (native/build-vmdpathfinder-optimized.sh). Using the per-frame mesher."}
+                _csg_server_close
+                return ""
+            }
         }
         set reply ""
         if {[catch {
@@ -18940,6 +18987,26 @@ proc ::VMDPathFinder::_csg_server_ask {request} {
         return $reply
     }
     return ""
+}
+
+proc ::VMDPathFinder::_csg_server_answers {} {
+    # Windows only: one throwaway request, answered within 5 s by any mesher
+    # that flushes its replies ("ERR bad request"). Elsewhere stdout really is
+    # line-buffered, so there is nothing to probe.
+    variable _csg_chan
+    if {$::tcl_platform(platform) ne "windows"} { return 1 }
+    if {[catch {puts $_csg_chan ping}]} { return 0 }
+    fconfigure $_csg_chan -blocking 0
+    set ok 0
+    set deadline [expr {[clock milliseconds] + 5000}]
+    while {[clock milliseconds] < $deadline} {
+        if {[catch {gets $_csg_chan line} n]} { break }
+        if {$n >= 0} { set ok 1; break }
+        if {[eof $_csg_chan]} { break }
+        after 20
+    }
+    catch {fconfigure $_csg_chan -blocking 1}
+    return $ok
 }
 
 proc ::VMDPathFinder::_csg_server_mesh {sph plot voxel {verb mesh}} {
@@ -21593,6 +21660,7 @@ proc ::VMDPathFinder::run_tunnel_analysis {} {
     # see the code they are checking.
     variable busy
     variable w
+    require_posix_shell
     set _rc [catch {
     # Tunnel mode's Run. Deliberately parallel to run_analysis but sharing none
     # of its storage: separate results, separate output root, separate surface
@@ -21868,6 +21936,7 @@ proc ::VMDPathFinder::run_tunnel_analysis {} {
             set fd [dict get $fdirs $fr]
             set sh [file join $fd run.sh]
             set fh [open $sh w]
+            fconfigure $fh -translation lf   ;# sh scripts: no CRLF on Windows
             puts $fh "#!/bin/sh"
             # MOLE's own parameters under MOLE's own names, and the origin only
             # when the panel supplied one - without it the engine uses its
@@ -28426,6 +28495,7 @@ proc ::VMDPathFinder::_is_finite {v} {
 
 proc ::VMDPathFinder::validate_inputs {} {
     variable state
+    require_posix_shell
     # Every numeric check is finite-AND-in-range: a bare [string is double
     # -strict] test alone would let NaN, Inf, SAMPLE<=0, dot density 0 or an
     # out-of-range SHORTO through into the control file.
@@ -28652,7 +28722,113 @@ proc ::VMDPathFinder::get_temp_base {} {
     if {[info exists ::env(TMPDIR)] && $::env(TMPDIR) ne ""} {
         return [file normalize $::env(TMPDIR)]
     }
+    # Windows has no /tmp: Tcl reads it as \tmp on the current drive, which a
+    # stock install does not have. TEMP/TMP is the per-user temp folder.
+    if {$::tcl_platform(platform) eq "windows"} {
+        foreach v {TEMP TMP} {
+            if {[info exists ::env($v)] && $::env($v) ne "" && [file isdirectory $::env($v)]} {
+                return [file normalize $::env($v)]
+            }
+        }
+    }
     return /tmp
+}
+
+proc ::VMDPathFinder::_windows_posix_roots {} {
+    # Install roots of Git for Windows and MSYS2, most specific first. Each
+    # carries a POSIX sh in usr/bin; MSYS2 also carries the MinGW runtime DLLs
+    # (libgfortran, libgomp) a locally built HOLE links against.
+    set roots {}
+    if {[info exists ::env(VMDPATHFINDER_POSIX_ROOT)]} { lappend roots $::env(VMDPATHFINDER_POSIX_ROOT) }
+    if {[info exists ::env(MSYS2_ROOT)]} { lappend roots $::env(MSYS2_ROOT) }
+    # git.exe on PATH lives in <root>/cmd, <root>/bin or <root>/mingw64/bin.
+    set g [lindex [auto_execok git] 0]
+    if {$g ne ""} {
+        set d [file dirname [file normalize $g]]
+        lappend roots [file dirname $d] [file dirname [file dirname $d]]
+    }
+    if {![catch {package require registry}]} {
+        foreach hive {HKEY_LOCAL_MACHINE HKEY_CURRENT_USER} {
+            if {![catch {registry get "$hive\\SOFTWARE\\GitForWindows" InstallPath} p]} { lappend roots $p }
+        }
+    }
+    foreach v {ProgramW6432 ProgramFiles ProgramFiles(x86)} {
+        if {[info exists ::env($v)]} { lappend roots [file join $::env($v) Git] }
+    }
+    if {[info exists ::env(LOCALAPPDATA)]} { lappend roots [file join $::env(LOCALAPPDATA) Programs Git] }
+    set drive [expr {[info exists ::env(SystemDrive)] ? $::env(SystemDrive) : "C:"}]
+    foreach r {msys64 msys2 tools/msys64} { lappend roots "$drive/$r" }
+    set out {}
+    foreach r $roots {
+        set r [file normalize $r]
+        if {$r ni $out && [file exists [file join $r usr bin sh.exe]]} { lappend out $r }
+    }
+    return $out
+}
+
+proc ::VMDPathFinder::ensure_posix_shell {} {
+    # Every engine runs through `sh -c` (redirection, OMP_* prefixes, the job
+    # pool's pipelines). On Windows VMD is not started from a POSIX shell, so
+    # sh is usually not on PATH and every engine call fails. Put the usr/bin of
+    # Git for Windows or MSYS2 FIRST on PATH, as their own shells do: the job
+    # scripts call sort, find and awk, and System32 has its own sort.exe and
+    # find.exe that would otherwise win. Then APPEND the MinGW bin dirs that
+    # hold the runtime DLLs a locally built HOLE links against, or a tclsh
+    # (VMD ships tcl86t.dll but no tclsh, which the pure-Tcl engines run in).
+    # Applies to VMD and every child. Returns the sh in use, or "".
+    variable state
+    if {$::tcl_platform(platform) ne "windows"} { return [lindex [auto_execok sh] 0] }
+    set roots [_windows_posix_roots]
+    set front {}
+    set back {}
+    if {[lindex [auto_execok sh] 0] eq "" && [llength $roots]} {
+        lappend front [file join [lindex $roots 0] usr bin]
+    }
+    foreach r $roots {
+        foreach sub {ucrt64/bin mingw64/bin clang64/bin} {
+            set d [file join $r $sub]
+            if {[llength [glob -nocomplain -directory $d libgfortran-*.dll]]
+                    || [llength [glob -nocomplain -directory $d tclsh*.exe]]} {
+                lappend back $d
+            }
+        }
+    }
+    set curn {}
+    foreach p [split $::env(PATH) ";"] {
+        if {$p ne ""} { lappend curn [string tolower [file normalize $p]] }
+    }
+    set add {}
+    foreach d $front {
+        if {[string tolower [file normalize $d]] ni $curn} {
+            set ::env(PATH) "[file nativename $d];$::env(PATH)"
+            lappend curn [string tolower [file normalize $d]]
+            lappend add $d
+        }
+    }
+    foreach d $back {
+        if {[string tolower [file normalize $d]] ni $curn} {
+            append ::env(PATH) ";[file nativename $d]"
+            lappend curn [string tolower [file normalize $d]]
+            lappend add $d
+        }
+    }
+    # auto_execok caches misses; drop only that cache (auto_reset would also
+    # delete every auto-loaded proc, other plugins' included).
+    if {[llength $add]} { array unset ::auto_execs }
+    set sh [lindex [auto_execok sh] 0]
+    set state(posix_shell) $sh
+    return $sh
+}
+
+proc ::VMDPathFinder::require_posix_shell {} {
+    # Called before a run: without sh no engine can start, and the run would
+    # otherwise end in "HOLE produced no readable output", which names the
+    # wrong cause.
+    if {[ensure_posix_shell] ne ""} { return }
+    error "No POSIX shell (sh.exe) found. On Windows, VMDPathFinder runs its\
+        engines through Git for Windows or MSYS2: install Git for Windows\
+        (https://git-scm.com), or set VMDPATHFINDER_POSIX_ROOT to an MSYS2 or Git\
+        install folder, then restart VMD."
 }
 
 proc ::VMDPathFinder::_scratch_base {} {
@@ -30237,6 +30413,9 @@ proc ::VMDPathFinder::parse_profile {output_file tsv_file {full 1}} {
     set _tsv_pub $tsv_file
     set tsv_file "$tsv_file.part"
     if {[catch {open $tsv_file w} tsv]} { close $fh; error $tsv }
+    # LF on every platform: the job pool's awk/printf writes this same file
+    # with LF, and Tcl's default on Windows is CRLF.
+    fconfigure $tsv -translation lf
     puts $tsv "coord\tradius\tcen_line_d\tsum_s_over_area\trequiv\tconn_s_over_area\trequiv_estim\tcap_rad"
     set in_table 0
     set caps_table 0
@@ -42274,6 +42453,7 @@ proc ::VMDPathFinder::cpu_diag {} {
     catch {
         set burn [file join $shm_base "vmdpathfinder_burn_[pid].sh"]
         set f [open $burn w]
+        fconfigure $f -translation lf
         puts $f "awk 'BEGIN{s=0;for(i=0;i<20000000;i++)s+=i*1.0000001;exit}'"
         close $f
         set t_one [_parallel_burn_ms 1 $burn]
@@ -42735,7 +42915,7 @@ proc ::VMDPathFinder::run_shell_pool {jobs njobs label {unit "frame(s)"}} {
                     variable _pool_seq
                     if {![info exists _pool_seq]} { set _pool_seq 0 }
                     set _script [file join [_scratch_base] "vmdpathfinder_pool_[pid]_[incr _pool_seq].sh"]
-                    if {[catch {set _sfh [open $_script w]; puts $_sfh [lindex $open_arg 2]; close $_sfh}]} {
+                    if {[catch {set _sfh [open $_script w]; fconfigure $_sfh -translation lf; puts $_sfh [lindex $open_arg 2]; close $_sfh}]} {
                         set _script ""
                     }
                 } elseif {[llength $open_arg] == 2 && [file exists [lindex $open_arg 1]]} {
@@ -43484,6 +43664,7 @@ proc ::VMDPathFinder::run_analysis {} {
                         }
                         set sh_file [file join $tmp_dir run.sh]
                         set fh [open $sh_file w]
+                        fconfigure $fh -translation lf   ;# MSYS2 sh rejects CRLF
                         puts $fh "#!/bin/sh"
                         puts $fh "cd [shell_quote $tmp_dir] || exit 1"
                         if {$_nm_cmd ne ""} {
@@ -61846,7 +62027,7 @@ proc ::VMDPathFinder::_amise_bandwidths_parallel {frame_qco} {
     set nframes [dict size $frame_qco]
     set nw [expr {min([resolve_job_count], $nframes)}]
     set result {}
-    set tclsh_exe [auto_execok tclsh]
+    set tclsh_exe [lindex [auto_execok tclsh] 0]
     if {$nframes >= 8 && $nw > 1 && $tclsh_exe ne ""} {
         set workdir [file join [_scratch_base] "vmdpathfinder_amise_[pid]"]
         if {![catch {file mkdir $workdir}]} {
@@ -68057,3 +68238,7 @@ proc ::VMDPathFinder::update_hydration_heatmap_indicator {frame} {
 # much later in this file - calling it too early would raise before that proc
 # exists and silently no-op the sync under catch.
 catch {::VMDPathFinder::load_config}
+
+# Windows: put a POSIX sh (Git for Windows / MSYS2) on PATH before any engine
+# call, GUI or headless. A no-op elsewhere.
+catch {::VMDPathFinder::ensure_posix_shell}

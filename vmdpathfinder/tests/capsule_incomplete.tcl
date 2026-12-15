@@ -42,6 +42,8 @@ set RAD  [file join $root native stock_build hole2 rad amberuni.rad]
 set _exedir [expr {[info exists ::env(VMDPATHFINDER_HOLE_EXE_DIR)] && $::env(VMDPATHFINDER_HOLE_EXE_DIR) ne ""
                    ? $::env(VMDPATHFINDER_HOLE_EXE_DIR) : [file join $::env(HOME) hole2 exe]}]
 set REF  [file join $_exedir hole]
+# Windows builds are hole.exe; [file executable] does not add the suffix.
+if {![file exists $REF] && [file exists $REF.exe]} { set REF $REF.exe }
 
 cd [file join $here ..]
 source vmdpathfinder.tcl

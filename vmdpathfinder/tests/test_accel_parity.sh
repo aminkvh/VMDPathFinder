@@ -30,6 +30,14 @@ pass=0; fail=0; skip=0
 ok()  { pass=$((pass+1)); echo "  PASS  $1"; }
 bad() { fail=$((fail+1)); echo "  FAIL  $1"; }
 skp() { skip=$((skip+1)); echo "  SKIP  $1"; }
+# OpenMP inside a binary: a dynamic libgomp link (Linux/macOS), or GOMP_ entry
+# points compiled in (a static build - the Windows binaries are linked -static).
+has_omp() {
+  _b=$1; [ -f "$_b.exe" ] && _b="$_b.exe"
+  ldd "$_b" 2>/dev/null | grep -qi gomp && return 0
+  nm "$_b" 2>/dev/null | grep -q 'GOMP_parallel\|omp_fn' && return 0
+  grep -aq 'GOMP_parallel' "$_b" 2>/dev/null
+}
 
 echo "accel-parity: EXE=$EXE"
 
@@ -70,8 +78,8 @@ fi
 # --- 2. the shipped binaries are actually OpenMP builds ------------------------
 for b in hole sph_process; do
   if [ ! -x "$EXE/$b" ]; then skp "$b not found in $EXE"; continue; fi
-  if ldd "$EXE/$b" 2>/dev/null | grep -qi gomp; then ok "$b is an OpenMP build"
-  else bad "$b is NOT linked against libgomp - acceleration lost"; fi
+  if has_omp "$EXE/$b"; then ok "$b is an OpenMP build"
+  else bad "$b has no OpenMP (no libgomp link, no GOMP_ symbols) - acceleration lost"; fi
 done
 
 # --- 3. sph_process actually scales (indicative, not a hard perf gate) ---------
@@ -98,7 +106,7 @@ fi
 # this comparison had been diffing the accelerated cull against itself and
 # could not have failed. A reference that is an OpenMP build is a FAIL here,
 # not a skip: the test would otherwise go green while proving nothing.
-if [ -x "$STOCK" ] && { ldd "$STOCK" 2>/dev/null | grep -qi gomp || nm "$STOCK" 2>/dev/null | grep -q omp_fn; }; then
+if [ -x "$STOCK" ] && has_omp "$STOCK"; then
   bad "stock reference $STOCK is an OpenMP (patched) build - byte-identity vs itself proves nothing; rebuild native/stock_build from the pristine Makefile"
   STOCK=""
 fi

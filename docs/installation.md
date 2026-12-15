@@ -9,6 +9,12 @@
   MSYS2/MinGW-w64 provides all of these; there is no other Windows-specific
   step)
 
+- On Windows, at run time: [Git for Windows](https://git-scm.com) or MSYS2.
+  VMDPathFinder runs its engines through a POSIX shell. It finds the `sh.exe` of
+  either install on its own, even when VMD is started from the Start menu; set
+  `VMDPATHFINDER_POSIX_ROOT` to the install folder if it is somewhere unusual.
+  Without one, a run stops with a message saying so.
+
 VMDPathFinder can run without external executables, but the Tcl fallbacks are much
 slower and are discouraged for trajectories and production work.
 
@@ -44,6 +50,10 @@ output directory:
 ./native/build-vmdpathfinder-optimized.sh /path/to/hole2/src /path/to/output
 ```
 
+The patches are validated against the pinned revision and against HOLE 2.3.2
+(`HOLE2_REF=v2.3.2`); any other upstream tree is refused rather than patched
+blind. Both give byte-identical results.
+
 The default build uses `-O2` without `-march=native`. Do not distribute a build
 made with `-march=native`; it is CPU-specific and may change floating-point
 rounding.
@@ -67,6 +77,9 @@ An unmodified HOLE 2 installation can provide `hole`, `sph_process`,
 can be substantially slower, and its surface converter can fail on large,
 high-density Connolly surfaces. Use the VMDPathFinder release binaries or a local
 `-O2` rebuild for routine work.
+
+HOLE 2.3.2 and later build natively on Windows (`src/build_windows.ps1` in the
+HOLE 2 source); VMDPathFinder runs those binaries as it runs any stock HOLE 2.
 
 ### Tcl fallbacks (compatibility only)
 

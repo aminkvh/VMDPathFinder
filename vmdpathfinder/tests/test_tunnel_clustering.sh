@@ -62,15 +62,18 @@ if ! command -v "$VMD" >/dev/null 2>&1; then
 fi
 OUT=$(mktemp)
 WORK=$(mktemp -d)
+. "$DIR/native_path.sh"
+nSRC=$(native_path "$SRC"); nOUT=$(native_path "$OUT"); nPDB=$(native_path "$PDB")
+nENGINE=$(native_path "$(native_exe "$ENGINE")"); nWORK=$(native_path "$WORK")
 cat > "$OUT.tcl" <<EOF
 package provide Tk 8.5
-if {[catch {source "$SRC"} e]} {
-    set o [open "$OUT.out" w]; puts \$o "FAIL source: \$e"; puts \$o "BAD=1"; close \$o; quit
+if {[catch {source "${nSRC}"} e]} {
+    set o [open "${nOUT}.out" w]; puts \$o "FAIL source: \$e"; puts \$o "BAD=1"; close \$o; quit
 }
-set o [open "$OUT.out" w]
+set o [open "${nOUT}.out" w]
 set bad 0
 
-set mid [mol new "$PDB" waitfor all]
+set mid [mol new "${nPDB}" waitfor all]
 animate dup \$mid
 animate dup \$mid
 
@@ -78,8 +81,8 @@ set ::VMDPathFinder::state(molid) \$mid
 set ::VMDPathFinder::state(selection) "protein"
 set ::VMDPathFinder::state(engine) "mole"
 set ::VMDPathFinder::state(tunnel_start) "73.853 26.536 26.594"
-set ::VMDPathFinder::state(mole_engine_exec) "$ENGINE"
-set ::VMDPathFinder::state(work_dir) "$WORK"
+set ::VMDPathFinder::state(mole_engine_exec) "${nENGINE}"
+set ::VMDPathFinder::state(work_dir) "${nWORK}"
 set ::VMDPathFinder::state(frame_spec) "all"
 ::VMDPathFinder::run_tunnel_analysis
 set nfr [llength \$::VMDPathFinder::tunnel_result_frames]

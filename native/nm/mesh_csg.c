@@ -995,8 +995,12 @@ int main(int argc, char **argv)
         /* Persistent: one process per VMD session instead of one fork per
            frame (forking the VMD process costs ~20 ms on a loaded trajectory). */
         static char line[65536];
+        /* Flush every reply before blocking on the next request: the Windows
+           CRT has no line buffering (_IOLBF is full buffering there), so the
+           reply stayed buffered while the plugin waited for it - a deadlock
+           on the first request. */
         setvbuf(stdout, NULL, _IOLBF, 0);
-        while (fgets(line, sizeof line, stdin)) {
+        while (fflush(stdout), fgets(line, sizeof line, stdin)) {
             if (!strncmp(line, "quit", 4)) break;
             /* tab-separated so paths may contain spaces: mesh<TAB>SPH<TAB>PLOT<TAB>VOXEL */
             size_t L = strlen(line); while (L && (line[L-1] == '\n' || line[L-1] == '\r')) line[--L] = 0;

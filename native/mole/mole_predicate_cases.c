@@ -16,11 +16,11 @@ static void quant_case(double x)
 {
     double s = x * VP_SCALE;
     int half = (s - floor(s)) == 0.5 || (ceil(s) - s) == 0.5;
-    printf("Q %.17g %ld %d\n", x, vp_quant(x), half);
+    printf("Q %.17g %lld %d\n", x, vp_quant(x), half);
 }
 
 int main(void){
-    long p[15]; int i,k; unsigned s=12345;
+    vp_coord p[15]; int i,k; unsigned s=12345;
 
     /* Halfway values built as (k + 0.5) / SCALE, both signs, so the tie-breaking
        branch is hit rather than hoped for; then ordinary values around it. */
@@ -37,10 +37,10 @@ int main(void){
     }
 
     for(i=0;i<4000;i++){
-        for(k=0;k<15;k++){ s=s*1103515245u+12345u; p[k]=(long)((s>>8)%2000001)-1000000; }
+        for(k=0;k<15;k++){ s=s*1103515245u+12345u; p[k]=(vp_coord)((s>>8)%2000001)-1000000; }
         if(i%4==1){ for(k=0;k<3;k++) p[9+k]=p[k]+(p[3+k]-p[k])+(p[6+k]-p[k]); } /* coplanar */
         if(i%4==2){ for(k=0;k<3;k++) p[12+k]=p[k]; }                            /* cospherical-ish */
-        printf("%ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %d %d\n",
+        printf("%lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %lld %d %d\n",
             p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10],p[11],p[12],p[13],p[14],
             vp_orient3d(p,p+3,p+6,p+9), vp_insphere(p,p+3,p+6,p+9,p+12));
     }

@@ -56,14 +56,16 @@ jobs:
 
       # Windows builds under MSYS2/MinGW-w64 - the exact toolchain the
       # portability fixes were developed and verified against (the stdin
-      # freopen fix, .exe-aware discovery). Like macOS, the Windows bundle is
-      # the three C tools; the Fortran pair is a local build (gfortran via
-      # MSYS2, see docs/installation.md).
+      # freopen fix, .exe-aware discovery). Like Linux, the Windows bundle is
+      # the full set: the C tools and the patched Fortran pair. Both build
+      # scripts link -static on Windows, so the .exe files need no MinGW DLLs.
       - uses: msys2/setup-msys2@v2
         if: runner.os == 'Windows'
         with:
           msystem: MINGW64
-          install: mingw-w64-x86_64-gcc
+          install: >-
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-fortran
+            make python git
 
       # OPT is passed EXPLICITLY. Both build scripts default to -O2 from their
       # own OPT="${OPT:--O2}", so calling them bare published -O2 binaries while
@@ -95,11 +97,31 @@ jobs:
       # axis and belongs to a local build.
       # macOS runners have no gfortran by default, so the mac bundle stays the
       # three C tools - stated in its README.
-      - name: Build the patched HOLE pair (Linux only)
+      - name: Build the patched HOLE pair (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y gfortran
           OPT="-O0" sh native/build-vmdpathfinder-optimized.sh "" "$PWD/accel_out"
+
+      - name: Build the patched HOLE pair (Windows, MinGW-w64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          OPT="-O0" sh native/build-vmdpathfinder-optimized.sh "" "$PWD/accel_out"
+
+      # A Windows .exe that imports a MinGW runtime DLL (libgomp, libgfortran,
+      # libwinpthread) starts only inside MSYS2, not from VMD launched normally.
+      - name: No MinGW runtime DLLs in the Windows binaries
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          bad=0
+          for f in accel_out/*.exe native/*.exe; do
+            [ -f "$f" ] || continue
+            d=$(objdump -p "$f" | sed -n 's/.*DLL Name: //p' | grep -iE '^lib|^msys-' || true)
+            if [ -n "$d" ]; then echo "$f imports: $d"; bad=1; fi
+          done
+          exit $bad
 
       - name: Stage the artefacts with their provenance
         shell: bash
@@ -113,8 +135,8 @@ jobs:
             # full set: the fast sos_triangle under its DEPLOYED name, the
             # patched Fortran pair, and the manifest the plugin's acceleration
             # indicator reads.
-            cp accel_out/hole accel_out/sph_process accel_out/sos_triangle \
-               accel_out/mole_tunnel_engine "$d/"
+            cp "accel_out/hole$x" "accel_out/sph_process$x" "accel_out/sos_triangle$x" \
+               "accel_out/mole_tunnel_engine$x" "$d/"
             cp accel_out/vmdpathfinder_accel.manifest "$d/"
           else
             cp "native/sos_triangle_fast$x" "$d/sos_triangle$x"
@@ -159,7 +181,7 @@ jobs:
               echo
               echo "  The accelerated Fortran pair (hole, sph_process) is not"
               echo "  prebuilt for this platform - build locally (macOS: gfortran"
-              echo "  via Homebrew; Windows: MSYS2/MinGW-w64, see"
+              echo "  via Homebrew, see"
               echo "  docs/installation.md):"
               echo "      ./native/build-vmdpathfinder-optimized.sh"
             fi

@@ -14,6 +14,8 @@ stage, and output path there.
 
 | Symptom | Likely cause and action |
 |---|---|
+| "No POSIX shell (sh.exe) found" (Windows) | Install Git for Windows or MSYS2, or set `VMDPATHFINDER_POSIX_ROOT` to its install folder, then restart VMD |
+| Windows: a run or surface hangs, or HOLE exits with code 127 | Binaries built before this fix: rebuild with `native/build-vmdpathfinder-optimized.sh`, which links Windows binaries statically with a large stack |
 | Missing atomic radius | Select a radius file covering every selected atom, or revise the selection |
 | No readable profile | Put `CPOINT` inside the pore; correct `CVECT`; inspect HOLE output in the frame directory |
 | Centreline enters an external groove | Use an explicit two-point vector and a more specific atom selection |

@@ -19,7 +19,7 @@ static double piv[3*MOLE_MAXATOM], rad[MOLE_MAXATOM];
 
 int main(int argc, char **argv)
 {
-    dt_mesh m; mole_complex M; mole_params P;
+    dt_mesh m; mole_complex M; mole_params P = {0};
     mole_cavity *cav = NULL;
     FILE *f;
     int np, nc, nch, nvd, i, k;

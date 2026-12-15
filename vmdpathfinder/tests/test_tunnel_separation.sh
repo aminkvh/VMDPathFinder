@@ -137,7 +137,7 @@ puts $o "BAD=$bad"
 close $o
 quit
 EOF
-SEP_OUT="$OUT.out" SEP_SRC="$SRC" SEP_WORK="$WORK" $VMD -dispdev text -e "$OUT.tcl" >/dev/null 2>&1
+SEP_OUT="$OUT.out" SEP_SRC="$SRC" SEP_WORK="$WORK" "$VMD" -dispdev text -e "$OUT.tcl" >/dev/null 2>&1
 if [ -f "$OUT.out" ] && grep -q "^BAD=0$" "$OUT.out"; then
     ok "roots differ, work_dir/tunnels honoured, Import blind to tunnel dirs, shared tabs stay data-independent"
 else

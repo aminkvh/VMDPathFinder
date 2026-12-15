@@ -1099,10 +1099,10 @@ int mole_build_from_tetra(mole_complex *M, const int *tv, const int *tn, int nt,
        guarded read: verified byte-identical tunnel output. */
     M->depth = xa_calloc((size_t)nt, sizeof(int));
     M->depthlen = xa_calloc((size_t)nt, sizeof(double));
-    M->eclear = xa_malloc((size_t)nt*4*sizeof(double));
-    M->elen = xa_malloc((size_t)nt*4*sizeof(double));
-    M->eweight = xa_malloc((size_t)nt*4*sizeof(double));
-    M->evweight = xa_malloc((size_t)nt*4*sizeof(double));
+    M->eclear = xa_calloc((size_t)nt*4, sizeof(double));
+    M->elen = xa_calloc((size_t)nt*4, sizeof(double));
+    M->eweight = xa_calloc((size_t)nt*4, sizeof(double));
+    M->evweight = xa_calloc((size_t)nt*4, sizeof(double));
     M->boundary = xa_calloc((size_t)nt, 1);
     M->alive = xa_malloc((size_t)nt);
     M->surface = xa_calloc((size_t)nt, 1);
@@ -1163,10 +1163,10 @@ int mole_build(mole_complex *M, const dt_mesh *m, const double *axyz,
        guarded read: verified byte-identical tunnel output. */
     M->depth = xa_calloc((size_t)nt, sizeof(int));
     M->depthlen = xa_calloc((size_t)nt, sizeof(double));
-    M->eclear = xa_malloc((size_t)nt*4*sizeof(double));
-    M->elen = xa_malloc((size_t)nt*4*sizeof(double));
-    M->eweight = xa_malloc((size_t)nt*4*sizeof(double));
-    M->evweight = xa_malloc((size_t)nt*4*sizeof(double));
+    M->eclear = xa_calloc((size_t)nt*4, sizeof(double));
+    M->elen = xa_calloc((size_t)nt*4, sizeof(double));
+    M->eweight = xa_calloc((size_t)nt*4, sizeof(double));
+    M->evweight = xa_calloc((size_t)nt*4, sizeof(double));
     M->boundary = xa_calloc((size_t)nt, 1);
     M->alive = xa_malloc((size_t)nt);
     M->surface = xa_calloc((size_t)nt, 1);

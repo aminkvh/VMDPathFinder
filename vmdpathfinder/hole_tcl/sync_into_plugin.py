@@ -31,7 +31,7 @@ def main(path):
             f"found {len(b)} BEGIN and {len(e)} END")
     body = inline_for_plugin.bundle().rstrip("\n").split("\n")
     out = lines[:b[0] + 1] + body + lines[e[0]:]
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(out))
     print(f"re-inlined {len(body)} lines into {path}")
 

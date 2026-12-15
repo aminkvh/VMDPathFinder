@@ -102,7 +102,9 @@ static int load_vhb(FILE *f) {
 }
 
 static void load_pdb(const char *path) {
-    FILE *f = fopen(path, "r");
+    /* "rb": the file may be the packed binary record, and Windows text mode
+       would translate its bytes (CR LF, and 0x1A read as end-of-file). */
+    FILE *f = fopen(path, "rb");
     if (!f) { perror(path); exit(1); }
     char line[256];
     if (fread(line, 1, 8, f) == 8 && !memcmp(line, "VMDPFC01", 8)) {

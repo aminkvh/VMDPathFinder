@@ -23,7 +23,7 @@ static void ck(int cond, const char *what) {
     if (!cond) { printf("  FAIL  %s\n", what); fails++; }
 }
 
-static double naive_orient3d(const long *a, const long *b, const long *c, const long *d)
+static double naive_orient3d(const vp_coord *a, const vp_coord *b, const vp_coord *c, const vp_coord *d)
 {
     double a1=(double)(a[0]-d[0]), a2=(double)(a[1]-d[1]), a3=(double)(a[2]-d[2]);
     double b1=(double)(b[0]-d[0]), b2=(double)(b[1]-d[1]), b3=(double)(b[2]-d[2]);
@@ -33,7 +33,7 @@ static double naive_orient3d(const long *a, const long *b, const long *c, const 
 
 int main(void)
 {
-    long a[3], b[3], c[3], d[3], e[3];
+    vp_coord a[3], b[3], c[3], d[3], e[3];
     int i, disagreements = 0;
 
     printf("=== quantisation ===\n");
@@ -66,7 +66,7 @@ int main(void)
     /* tetrahedron, positively oriented per the contract */
     a[0]=0;a[1]=0;a[2]=0;  b[0]=2000;b[1]=0;b[2]=0;
     c[0]=0;c[1]=2000;c[2]=0; d[0]=0;d[1]=0;d[2]=2000;
-    if (vp_orient3d(a,b,c,d) < 0) { long t[3];
+    if (vp_orient3d(a,b,c,d) < 0) { vp_coord t[3];
         t[0]=a[0];t[1]=a[1];t[2]=a[2];
         a[0]=b[0];a[1]=b[1];a[2]=b[2];
         b[0]=t[0];b[1]=t[1];b[2]=t[2];
@@ -88,7 +88,7 @@ int main(void)
        symmetric configuration */
     a[0]=-1000;a[1]=0;a[2]=0; b[0]=1000;b[1]=0;b[2]=0;
     c[0]=0;c[1]=-1000;c[2]=0; d[0]=0;d[1]=0;d[2]=1000;
-    if (vp_orient3d(a,b,c,d) < 0) { long t=a[0]; a[0]=b[0]; b[0]=t; }
+    if (vp_orient3d(a,b,c,d) < 0) { vp_coord t=a[0]; a[0]=b[0]; b[0]=t; }
     e[0]=0;e[1]=1000;e[2]=0;      /* also at radius 1000 from the origin */
     ck(vp_insphere(a,b,c,d,e) == 0, "symmetric cospherical set gives exactly 0");
 
@@ -121,8 +121,8 @@ int main(void)
     {
         int agree_o = 0, tested_o = 0;
         for (i = 0; i < 20000; i++) {
-            long K = 900000 + (i % 97);
-            long t = (i % 5) - 2;
+            vp_coord K = 900000 + (i % 97);
+            vp_coord t = (i % 5) - 2;
             d[0]=0; d[1]=0; d[2]=0;
             a[0]=K;   a[1]=K+1; a[2]=K+2;
             b[0]=K+3; b[1]=K+4; b[2]=K+5;
@@ -143,7 +143,7 @@ int main(void)
            test, which is what drives the Delaunay flip loop. */
         int nz_naive = 0, nz_exact = 0, n = 0;
         for (i = 1; i <= 3000; i++) {
-            long R = 900000;
+            vp_coord R = 900000;
             /* integer points on the sphere x^2+y^2+z^2 = R^2 via axis points,
                which are exact, plus the fifth on another axis */
             a[0]= R; a[1]=0; a[2]=0;
@@ -151,7 +151,7 @@ int main(void)
             c[0]=0; c[1]= R; c[2]=0;
             d[0]=0; d[1]=0; d[2]= (i%2) ? R : -R;
             e[0]=0; e[1]=-R; e[2]=0;
-            if (vp_orient3d(a,b,c,d) < 0) { long tmp[3];
+            if (vp_orient3d(a,b,c,d) < 0) { vp_coord tmp[3];
                 tmp[0]=a[0];tmp[1]=a[1];tmp[2]=a[2];
                 a[0]=b[0];a[1]=b[1];a[2]=b[2];
                 b[0]=tmp[0];b[1]=tmp[1];b[2]=tmp[2];
@@ -183,8 +183,8 @@ int main(void)
     }
 
     printf("=== range guard ===\n");
-    long ok[3]  = { 999999, -999999, 0 };
-    long bad[3] = { 1000001, 0, 0 };
+    vp_coord ok[3]  = { 999999, -999999, 0 };
+    vp_coord bad[3] = { 1000001, 0, 0 };
     ck(vor_pred_in_range(ok, 3) == 1, "in-range coordinates accepted");
     ck(vor_pred_in_range(bad, 3) == 0, "out-of-range coordinates rejected");
 

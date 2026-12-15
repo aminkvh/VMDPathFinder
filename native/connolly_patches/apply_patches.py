@@ -46,6 +46,21 @@ BASE_SHA16 = {
     "Makefile":        "40206adfb8852861",
 }
 
+# Every upstream revision the patches are validated against, as a whole set:
+# a tree must match ONE of them in every file, so a mixture of two revisions
+# is still refused. HOLE 2.3.2 (1da98e5723642ec8ee3a68a4956acf4e68ccd14a)
+# changed only machine_dep.g77 (DLISTF/DPWD, IMACH) and the Makefile (vertim.f
+# replaces makver); the patches apply to both unchanged. Validated: the
+# accelerated build is byte-identical to stock 2.3.2 on HOLE's examples
+# (native/verify.sh parts B and E), and stock 2.3.2 writes the same .sph as
+# the pinned revision on 1GRM for spherical, CONNOLLY and CAPSULE.
+KNOWN_BASES = {
+    "a8eaf6121ba66625446933f4acd7d6aa336dbb47": BASE_SHA16,
+    "1da98e5723642ec8ee3a68a4956acf4e68ccd14a (HOLE 2.3.2)":
+        dict(BASE_SHA16, **{"machine_dep.g77": "71ec4ffd390ed653",
+                            "Makefile":        "61248f52a3ed8964"}),
+}
+
 
 def _sha16(path):
     h = hashlib.sha256()
@@ -62,26 +77,26 @@ def check_base_files(src):
     if os.environ.get("VMDPATHFINDER_SKIP_BASE_CHECK"):
         print("  base-file check : SKIPPED (VMDPATHFINDER_SKIP_BASE_CHECK set)")
         return
-    bad = []
-    for f, want in BASE_SHA16.items():
+    got = {}
+    for f in BASE_SHA16:
         path = os.path.join(src, f)
         orig = path + ".vmdpathfinder_orig"
         probe = orig if os.path.isfile(orig) else path
-        if not os.path.isfile(probe):
-            bad.append("%s: missing" % f)
-            continue
-        got = _sha16(probe)
-        if got != want:
-            bad.append("%s: got %s, expected %s" % (f, got, want))
-    if bad:
-        sys.exit(
-            "ERROR: upstream sources differ from the revision these patches were\n"
-            "       written and validated against:\n         "
-            + "\n         ".join(bad)
-            + "\n       Build with the pinned revision (build-vmdpathfinder-optimized.sh does\n"
-              "       this automatically), or re-validate and update BASE_SHA16 in\n"
-              "       this file. Set VMDPATHFINDER_SKIP_BASE_CHECK=1 to override.")
-    print("  base-file check : %d file(s) match the pinned upstream" % len(BASE_SHA16))
+        got[f] = _sha16(probe) if os.path.isfile(probe) else "missing"
+    for rev, base in KNOWN_BASES.items():
+        if all(got[f] == want for f, want in base.items()):
+            print("  base-file check : %d file(s) match upstream %s" % (len(base), rev))
+            return
+    bad = ["%s: got %s, expected %s" % (f, got[f], want)
+           for f, want in BASE_SHA16.items() if got[f] != want]
+    sys.exit(
+        "ERROR: upstream sources differ from every revision these patches were\n"
+        "       written and validated against (%s):\n         "
+        % ", ".join(r.split()[0][:7] for r in KNOWN_BASES)
+        + "\n         ".join(bad)
+        + "\n       Build with the pinned revision (build-vmdpathfinder-optimized.sh does\n"
+          "       this automatically), or re-validate and add the revision to\n"
+          "       KNOWN_BASES in this file. Set VMDPATHFINDER_SKIP_BASE_CHECK=1 to override.")
 
 NEW_FILES = ["hcapen_fast.f", "coarea_fast.f", "holcal_par.f", "holeen_par.f",
              "sphqpu_par.f", "h2dmap_par.f", "tsatr_fast.f", "concal_par.f"]

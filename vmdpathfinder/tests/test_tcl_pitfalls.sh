@@ -84,7 +84,7 @@ puts $out "BAD=$bad"
 close $out
 quit
 EOF
-PITFALL_OUT="$LOG.out" PITFALL_SRC="$SRC" $VMD -dispdev text -e "$LOG.tcl" >/dev/null 2>&1
+PITFALL_OUT="$LOG.out" PITFALL_SRC="$SRC" "$VMD" -dispdev text -e "$LOG.tcl" >/dev/null 2>&1
 if [ -f "$LOG.out" ] && grep -q "^BAD=0$" "$LOG.out"; then
     ok "property_meta / scheme_display_label return for every scheme (+unknown)"
 else
