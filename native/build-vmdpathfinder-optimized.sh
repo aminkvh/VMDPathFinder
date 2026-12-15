@@ -87,13 +87,16 @@ _probe="$(mktemp -d)"
 # both fall back to serial - so this warns rather than stops.
 printf 'program p\n!$ integer :: t\nend program p\n' > "$_probe/omp.f90"
 FC_OMP=yes
-if ! "$FC" -fopenmp -o "$_probe/ompf" "$_probe/omp.f90" >/dev/null 2>&1; then
+if ! "$FC" -fopenmp -o "$_probe/ompf" "$_probe/omp.f90" >"$_probe/ompf.log" 2>&1; then
   FC_OMP=no
   echo ">> WARNING: $FC has no working -fopenmp; CONNOLLY/CAPSULE will build serial." >&2
+  sed -n '1,5s/^/     /p' "$_probe/ompf.log" >&2
+  echo "     (MSYS2: install the libgomp package, e.g. mingw-w64-ucrt-x86_64-libgomp)" >&2
 fi
 printf 'int main(void){return 0;}\n' > "$_probe/omp.c"
-if ! "$CC" -fopenmp -o "$_probe/ompc" "$_probe/omp.c" >/dev/null 2>&1; then
+if ! "$CC" -fopenmp -o "$_probe/ompc" "$_probe/omp.c" >"$_probe/ompc.log" 2>&1; then
   echo ">> WARNING: $CC has no working -fopenmp; sos_triangle will build serial." >&2
+  sed -n '1,5s/^/     /p' "$_probe/ompc.log" >&2
 fi
 # Legacy Fortran: HOLE 2.2 is fixed-form FORTRAN 77 with lines past column 72.
 # Without -std=legacy (or equivalent) gfortran rejects it outright, so this one

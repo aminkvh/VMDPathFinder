@@ -334,9 +334,10 @@ set ::VMDPathFinder::state(mole_weight_disp) "Length"
 set fh [open $cfg r]; set t [read $fh]; close $fh
 puts "WEIGHTKEY [expr {[string match "*mole_weight_disp = Length*" $t] ? {OK} : {BAD}}]"
 # 9. a caller-preset engine path is not persisted by init_executables
-set eng [file join $::HARNESS_TMP .harness_fake_hole]
+# Windows: "file executable" is decided by the suffix, and there is no -permissions
+set eng [file join $::HARNESS_TMP .harness_fake_hole[expr {$::tcl_platform(platform) eq "windows" ? ".exe" : ""}]]
 set fh [open $eng w]; puts $fh "#!/bin/sh"; close $fh
-file attributes $eng -permissions 0755
+catch {file attributes $eng -permissions 0755}
 file delete -force $cfg
 set ::VMDPathFinder::state(hole_exec) $eng
 ::VMDPathFinder::init_executables

@@ -50,6 +50,8 @@ namespace eval ::VMDPathFinder {
 }
 TCLEOF
 )
+# The micro sign is one character in a UTF-8 locale but two bytes in the C locale
+# Git Bash/MSYS starts in, where grep's "." matches a byte: accept either.
 line() { printf '%s\n' "$OUT" | grep "^$1 " | head -1; }
 [ "$(line EMPTY)" = "EMPTY Frame 30  " ] && ok "empty field: frame numbers, no F prefix, no rate interval, no csv column" || bad "empty: $(line EMPTY)"
 [ "$(line ZERO)" = "ZERO Frame 30" ] && ok "zero keeps frames" || bad "zero: $(line ZERO)"
@@ -58,7 +60,7 @@ line() { printf '%s\n' "$OUT" | grep "^$1 " | head -1; }
 [ "$(line VALID)" = "VALID 1 0 0 1 1" ] && ok "the validator admits digits and a point only" || bad "valid: $(line VALID)"
 [ "$(line NS)" = "NS Time (ns) 3.00 3.0 0.1 ,time_ns ,3" ] && ok "0.1 ns per frame: frame 30 reads 3.00 ns, rate interval 0.1 ns, csv column" || bad "ns: $(line NS)"
 [ "$(line PS)" = "PS Time (ps) 3.00 0.0001" ] && ok "switching the unit relabels without rescaling; rate interval converts" || bad "ps: $(line PS)"
-printf '%s\n' "$(line US)" | grep -q "^US Time (.s) 100.0$" && ok "microseconds label and conversion" || bad "us: $(line US)"
+printf '%s\n' "$(line US)" | grep -q "^US Time (.\{1,2\}s) 100.0$" && ok "microseconds label and conversion" || bad "us: $(line US)"
 [ "$(line FMT)" = "FMT 6.00 14.0 120" ] && ok "tick decimals follow the magnitude" || bad "fmt: $(line FMT)"
 [ "$(line BADUNIT)" = "BADUNIT ns" ] && ok "an unknown unit falls back to ns" || bad "badunit: $(line BADUNIT)"
 echo "  -> $pass passed, $fail failed"

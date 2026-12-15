@@ -17,6 +17,7 @@ ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 SRC="$ROOT/native/sos_triangle_fast.c"
 VOR="$ROOT/native/voronoi"
 CC="${CC:-cc}"
+. "$ROOT/vmdpathfinder/tests/native_path.sh"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); echo "  PASS  $1"; }
 bad() { fail=$((fail+1)); echo "  FAIL  $1"; }
@@ -155,7 +156,7 @@ printf '%s
   echo "scan_r 6.0"
   echo "zwin -20 20"
   echo "coords 5"
-  echo "$T/stream.bin"
+  native_path "$T/stream.bin"   # the engine is native: it cannot open /tmp/... on Windows
   echo "group 1"
   echo "index 5"
   seq 10 14

@@ -8,6 +8,7 @@
      &			 STRLVC, STRLBO, STRSBO, STRBRD,
      &			 ENDRAD, CUTSIZE, CONNR, PERPVE, PERPVN,
      &			 PEG_WRITEALL)
+      USE VPF_CNNOTE
       IMPLICIT NONE
 C ********************************************************************
 C *                                                                  *
@@ -281,15 +282,12 @@ C (holeen_par.f) and CONCAL's arrays are automatic (per-thread stack).
       CHARACTER*300		SCRLIN
       INTEGER			ILN, TNUM
       DOUBLE PRECISION		PC_REQUIV(-STRMAX:STRMAX)
-C VMDPathFinder notice capture, see concal_par.f. CN_* in the common block are
-C threadprivate scalars written by CONCAL; the two arrays are this routine's
-C own, indexed by the plane index the prepass loop owns.
+C VMDPathFinder notice capture, see concal_par.f. CN_REC, CN_FLAG, CN_VAL
+C (module VPF_CNNOTE) are threadprivate scalars written by CONCAL; the two
+C arrays are this routine's own, indexed by the plane index the prepass loop
+C owns.
       LOGICAL			CN_HIT(-STRMAX:STRMAX)
       DOUBLE PRECISION		CN_RADV(-STRMAX:STRMAX)
-      LOGICAL			CN_REC, CN_FLAG
-      DOUBLE PRECISION		CN_VAL
-      COMMON /CNNOTE/		CN_VAL, CN_REC, CN_FLAG
-!$OMP THREADPRIVATE(/CNNOTE/)
       INTEGER			OMP_GET_THREAD_NUM
       EXTERNAL			OMP_GET_THREAD_NUM
 C MYPID: process id, put in scratch filenames so two HOLE processes running

@@ -5,9 +5,12 @@
 - VMD with Tcl/Tk support for the graphical interface
 - A supported VMDPathFinder release for your operating system
 - For a local binary rebuild: a POSIX shell, `make`, Python 3, Git, and C and
-  Fortran compilers with OpenMP and legacy-Fortran support (on Windows,
-  MSYS2/MinGW-w64 provides all of these; there is no other Windows-specific
-  step)
+  Fortran compilers with OpenMP and legacy-Fortran support. On Windows,
+  MSYS2/MinGW-w64 provides all of these: in an MSYS2 UCRT64 shell,
+  `pacman -S make python git mingw-w64-ucrt-x86_64-gcc-fortran mingw-w64-ucrt-x86_64-libgomp`
+  (`libgomp` has been a separate package since GCC 16, and the OpenMP build
+  needs it). The Windows binaries are linked statically, so they run outside
+  MSYS2.
 
 - On Windows, at run time: [Git for Windows](https://git-scm.com) or MSYS2.
   VMDPathFinder runs its engines through a POSIX shell. It finds the `sh.exe` of

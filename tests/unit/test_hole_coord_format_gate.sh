@@ -70,6 +70,10 @@ command -v tclsh >/dev/null 2>&1 || { echo "  note: no tclsh, skipping gate exer
     echo "hole-coord-format-gate: $pass passed, $fail failed"; [ "$fail" -eq 0 ] || exit 1; exit 0; }
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT INT TERM
+# tclsh may be a native Windows build: it cannot open the POSIX /tmp/... path
+# that sits inside the heredoc below (MSYS converts argv, not script text).
+. "$ROOT/vmdpathfinder/tests/native_path.sh"
+NT=$(native_path "$T")
 mk() { # file, coordfmt-line
     mkdir -p "$T/$1"; : > "$T/$1/hole"
     { echo "vmdpathfinder_accel_manifest 1"; echo "openmp yes"
@@ -92,7 +96,7 @@ $(awk '/^proc ::VMDPathFinder::_read_accel_manifest/,/^}/' "$TCL")
 $(awk '/^proc ::VMDPathFinder::_hole_fast_coord_available/,/^}/' "$TCL")
 $(awk '/^proc ::VMDPathFinder::_hole_coord_magic/,/^}/' "$TCL")
 foreach d {good stale wrong} {
-    set ::VMDPathFinder::state(hole_exec) "$T/\$d/hole"
+    set ::VMDPathFinder::state(hole_exec) "$NT/\$d/hole"
     puts "\$d [::VMDPathFinder::_hole_fast_coord_available]"
 }
 TCLEOF

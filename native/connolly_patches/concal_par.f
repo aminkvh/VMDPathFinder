@@ -16,6 +16,18 @@ C The values are recorded, not recomputed: the notice's radius comes from
 C a HOLEEN call inside CONCAL and is not equal to holcal's own STRRAD.
 C Every other line is verbatim upstream.
 C ===================================================================
+C VMDPathFinder notice-capture channel (see header): per-thread scalars that
+C CONCAL writes and holcal_par's prepass reads. Module variables, not a
+C THREADPRIVATE COMMON block: GCC 16 on Windows emits a COMMON block's TLS as
+C .tls_common, which the MinGW assembler rejects, while module variables are
+C emitted as defined TLS on every target. Same semantics - one uninitialised
+C copy per thread. holcal_par.f USEs it, so this file compiles first.
+      MODULE VPF_CNNOTE
+      LOGICAL                   CN_REC, CN_FLAG
+      DOUBLE PRECISION          CN_VAL
+!$OMP THREADPRIVATE(CN_VAL, CN_REC, CN_FLAG)
+      END MODULE VPF_CNNOTE
+
       SUBROUTINE CONCAL( NIN, NOUT, LERR, 
      &			 CVECT, CENTRE,
      &			 ATMAX, ATNO, ATBRK, ATRES, ATCHN, ATRNO,
@@ -25,6 +37,7 @@ C ===================================================================
      &			 ENDRAD, CUTSIZE, CONNR,
      &			 PERPVE, PERPVN, REQUIV, PEG_WRITEALL, IREC, 
      &                   SAMPLE)
+      USE VPF_CNNOTE
       IMPLICIT NONE
 C ********************************************************************
 C *                                                                  *
@@ -230,13 +243,10 @@ C number of points eliminated, elimination distance
 
 
 
-C VMDPathFinder notice-capture channel (see header). Threadprivate so each worker
-C in holcal_par's prepass records its own call; holcal_par copies the result
-C out under the plane index it owns. Declared identically in holcal_par.f.
-      LOGICAL                   CN_REC, CN_FLAG
-      DOUBLE PRECISION          CN_VAL
-      COMMON /CNNOTE/           CN_VAL, CN_REC, CN_FLAG
-!$OMP THREADPRIVATE(/CNNOTE/)
+C VMDPathFinder notice-capture channel: CN_REC, CN_FLAG, CN_VAL come from
+C module VPF_CNNOTE (top of this file), threadprivate so each worker in
+C holcal_par's prepass records its own call; holcal_par copies the result out
+C under the plane index it owns.
 
 C end of decs ******************
 

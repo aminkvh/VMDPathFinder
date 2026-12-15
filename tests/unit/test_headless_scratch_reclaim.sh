@@ -71,7 +71,8 @@ if {[string match {*_swept*} $ie] && ![string match {*_swept*} $sw]} {
 # --- behaviour: run it against a sandbox, not the real /tmp -----------------
 # Redirect the hardcoded base list. If this substitution ever stops matching,
 # the test would silently run against the real /tmp - so it is verified.
-set sb [string map [list "foreach base {/tmp /dev/shm}" "foreach base [list [list $SB]]"] $sw]
+# get_temp_base is not lifted, so the sweeper's own catch drops that base.
+set sb [string map [list "set _bases {/tmp /dev/shm}" "set _bases [list [list $SB]]"] $sw]
 if {$sb eq $sw} { puts "FATAL: could not redirect the sweeper's base list"; exit 3 }
 variable ::VMDPathFinder::_swept 0
 namespace eval ::VMDPathFinder $sb

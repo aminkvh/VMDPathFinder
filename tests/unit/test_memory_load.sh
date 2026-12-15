@@ -29,6 +29,9 @@ mksig "$TMP/plain" 2824 20.607
 # a run made on a different structure
 mksig "$TMP/other" 4649 25.100
 
+# $TMP is pasted into the Tcl below: give a native Windows tclsh a path it can open.
+. "$ROOT/vmdpathfinder/tests/native_path.sh"
+NTMP=$(native_path "$TMP")
 OUT=$(tclsh <<TCLEOF 2>&1
 proc lmapish {pairs} { set o {}; foreach p \$pairs { lappend o [lindex \$p 0] }; return \$o }
 proc dirs {pairs} { set o {}; foreach p \$pairs { lappend o [file tail [lindex \$p 1]] }; return \$o }
@@ -43,11 +46,11 @@ $(awk '/^proc ::VMDPathFinder::_mem_run_dir_signature/,/^}/' "$TCL")
 $(awk '/^proc ::VMDPathFinder::_mem_discover_roots/,/^}/' "$TCL")
 $(awk '/^proc ::VMDPathFinder::_run_structure_mismatch/,/^}/' "$TCL")
 namespace eval ::VMDPathFinder {
-    puts "IDS [join [lmapish [_mem_discover_roots "$TMP/hole_output_1BL8"]] ,]"
-    puts "DIRS [join [dirs [_mem_discover_roots "$TMP/hole_output_1BL8"]] ,]"
-    puts "IDS_PLAIN [join [lmapish [_mem_discover_roots "$TMP/plain"]] ,]"
-    puts "SAME '[_run_structure_mismatch "$TMP/plain" 0]'"
-    puts "OTHER '[_run_structure_mismatch "$TMP/other" 0]'"
+    puts "IDS [join [lmapish [_mem_discover_roots "$NTMP/hole_output_1BL8"]] ,]"
+    puts "DIRS [join [dirs [_mem_discover_roots "$NTMP/hole_output_1BL8"]] ,]"
+    puts "IDS_PLAIN [join [lmapish [_mem_discover_roots "$NTMP/plain"]] ,]"
+    puts "SAME '[_run_structure_mismatch "$NTMP/plain" 0]'"
+    puts "OTHER '[_run_structure_mismatch "$NTMP/other" 0]'"
 }
 TCLEOF
 )

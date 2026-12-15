@@ -130,6 +130,9 @@ OBJ_SWAPS = [("coarea.o", "coarea_fast.o"),
 # h2dmap_par: the 2DMAPS wall-distance loop, which the unrolled map waits on.
 OMP_FILES = ["holcal_par", "holeen_par", "concal_par", "coarea_fast", "sphqpu_par",
              "h2dmap_par"]
+# Extra prerequisites: holcal_par USEs module VPF_CNNOTE, defined in concal_par.f,
+# so its .mod must exist first (FILES lists concal first; this keeps make -j right).
+OMP_DEPS = {"holcal_par": ["concal_par.o"]}
 
 
 def backup_once(path):
@@ -221,7 +224,7 @@ def patch_makefile(src):
         rules = ["", "# VMDPathFinder parallel CONNOLLY: per-thread automatic arrays +",
                  "# OpenMP directives + THREADPRIVATE for the parallel-region files."]
         for f in missing:
-            rules += ["%s.o: %s.f" % (f, f),
+            rules += ["%s.o: %s" % (f, " ".join([f + ".f"] + OMP_DEPS.get(f, []))),
                       "\t$(FC) $(FFLAGS) $(OMPFLAGS) -c %s.f" % f,
                       "\t$(AR) -rcv $(LIB_NAME) %s.o" % f, ""]
         txt = txt.rstrip("\n") + "\n\n" + "\n".join(rules) + "\n"

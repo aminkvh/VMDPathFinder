@@ -14,11 +14,13 @@ echo "openings-occupancy"
 command -v tclsh >/dev/null 2>&1 || { echo "SKIP: no tclsh"; exit 0; }
 [ -f "$TCL" ] || { echo "SKIP: no plugin source"; exit 0; }
 
+. "$ROOT/vmdpathfinder/tests/native_path.sh"
+NTCL=$(native_path "$TCL")  # pasted into Tcl: needs a path a native tclsh can open
 OUT=$(tclsh <<TCLEOF 2>&1
 namespace eval ::VMDPathFinder {
     variable state; variable results; variable result_frames {0 4}
     variable plot_data_version 1; variable ion_flow_raw
-    set results [dict create 0 [dict create sph_file "$TCL"] 4 [dict create sph_file "$TCL"]]
+    set results [dict create 0 [dict create sph_file "$NTCL"] 4 [dict create sph_file "$NTCL"]]
     proc _conn_site_table {} { return [dict create status ok frames {0 4} sites {{10 0 2 {}}}] }
     proc _conn_lobe_tol {} { return {6.0 35.0} }
     proc _conn_pore_margin {} { return 2.0 }

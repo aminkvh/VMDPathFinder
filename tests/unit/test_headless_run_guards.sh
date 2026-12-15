@@ -64,6 +64,7 @@ proc ::VMDPathFinder::_begin_calc {} { incr ::ncalls_begin }
 proc ::VMDPathFinder::_end_calc {}   { incr ::ncalls_end }
 proc ::VMDPathFinder::parse_frame_spec {molid spec} { return {0} }
 proc ::VMDPathFinder::_tunnel_cfg {} { return {} }
+proc ::VMDPathFinder::require_posix_shell {} { return sh }
 proc ::VMDPathFinder::resolve_output_root {molid kind} { error "simulated: unwritable output root" }
 
 set ::VMDPathFinder::busy 0

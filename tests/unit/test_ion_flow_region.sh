@@ -35,13 +35,19 @@ for _ in range(300):
     print(" ".join(map(str, seq)) + "|%d %d" % ref(seq))
 PY
 )
-OUT=$(printf '%s\n' "$REF" | tclsh 3<&0 <<TCLEOF 2>&1
+# The reference rows go through a file, not /dev/fd/3 (absent on Windows, where
+# tclsh is a native program that cannot open an MSYS /dev/fd path).
+. "$ROOT/vmdpathfinder/tests/native_path.sh"
+RT=$(mktemp -d); trap 'rm -rf "$RT"' EXIT INT TERM
+printf '%s\n' "$REF" > "$RT/ref.txt"
+NREF=$(native_path "$RT/ref.txt")
+OUT=$(tclsh <<TCLEOF 2>&1
 namespace eval ::VMDPathFinder {}
 $(awk '/^proc ::VMDPathFinder::_ion_flow_region_walk /,/^}/' "$TCL")
 $(awk '/^proc ::VMDPathFinder::_ion_flow_region_seltext /,/^}/' "$TCL")
 namespace eval ::VMDPathFinder {
     set bad 0; set n 0
-    set fh [open /dev/fd/3]
+    set fh [open "$NREF"]
     while {[gets \$fh line] >= 0} {
         lassign [split \$line |] seq want
         if {[_ion_flow_region_walk \$seq] ne \$want} { incr bad; puts "MISMATCH \$seq got [_ion_flow_region_walk \$seq] want \$want" }

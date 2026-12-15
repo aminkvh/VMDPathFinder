@@ -63,9 +63,11 @@ jobs:
         if: runner.os == 'Windows'
         with:
           msystem: MINGW64
+          # libgomp is its own package in MSYS2 since GCC 16: without it
+          # -fopenmp cannot link and everything builds serial.
           install: >-
             mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-fortran
-            make python git
+            mingw-w64-x86_64-libgomp make python git
 
       # OPT is passed EXPLICITLY. Both build scripts default to -O2 from their
       # own OPT="${OPT:--O2}", so calling them bare published -O2 binaries while
