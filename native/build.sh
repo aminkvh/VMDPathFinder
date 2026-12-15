@@ -64,7 +64,11 @@ echo ">> Building mole_tunnel_engine ($OPT) ..."
 # it. One binary cannot hold both. Same translation units and flags as
 # build-vmdpathfinder-optimized.sh, deliberately - two scripts producing DIFFERENT
 # binaries under one name is the trap that script's own comments warn about.
-( cd "$HERE" && $CC $OPT $STATIC_LINK -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
+# -ffp-contract=off: MOLE is matched to MOLE 2's own C# results and to the
+# pure-Tcl port in the last bit. A compiler that targets FMA (x86-64-v3, the
+# GCC on Ubuntu 26.04) would otherwise fuse a*b+c and move the last digit of
+# circumcentres and clearances, enough to change tunnels and linings.
+( cd "$HERE" && $CC $OPT $STATIC_LINK -ffp-contract=off -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
     -o "$HERE/mole_tunnel_engine" \
     mole/mole_main.c mole/mole_tunnel.c mole/mole_lining.c mole/mole_complex.c \
     mole/mole_dh.c mole/mole_rng.c voronoi/vor_delaunay.c voronoi/vor_predicates.c -lm )

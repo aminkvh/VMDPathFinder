@@ -41,7 +41,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Built from current source, with the engine's own predicate grid - the same
 # translation units and flags as native/build.sh.
-MOLE_FLAGS="-DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L"
+# -ffp-contract=off as in native/build.sh: no fused multiply-add, so the C
+# matches the Tcl port and MOLE bit for bit on an FMA-targeting compiler.
+MOLE_FLAGS="-ffp-contract=off -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L"
 E="$TMP/engine"
 if ! "$CC" -O2 $MOLE_FLAGS -o "$E" "$SRC/mole/mole_main.c" \
         "$SRC/mole/mole_tunnel.c" "$SRC/mole/mole_lining.c" "$SRC/mole/mole_complex.c" \

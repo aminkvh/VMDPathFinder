@@ -250,7 +250,11 @@ echo ">> Building mole_tunnel_engine ($OPT) ..."
 # happened is "silently kept the old one".
 rm -f "$OUT/mole_tunnel_engine"
 MOLE_SRC="mole/mole_main.c mole/mole_tunnel.c mole/mole_lining.c mole/mole_complex.c mole/mole_dh.c mole/mole_rng.c voronoi/vor_delaunay.c voronoi/vor_predicates.c"
-if ( cd "$HERE" && $CC $OPT $STATIC_LINK -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
+# -ffp-contract=off: MOLE is matched to MOLE 2's own C# results and to the
+# pure-Tcl port in the last bit. A compiler that targets FMA (x86-64-v3, the
+# GCC on Ubuntu 26.04) would otherwise fuse a*b+c and move the last digit of
+# circumcentres and clearances, enough to change tunnels and linings.
+if ( cd "$HERE" && $CC $OPT $STATIC_LINK -ffp-contract=off -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L \
        -o "$OUT/mole_tunnel_engine" $MOLE_SRC -lm ); then
   echo ">> Built mole_tunnel_engine (tunnel mode)."
 else

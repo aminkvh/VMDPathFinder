@@ -38,7 +38,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # MOLE mode's grid, not the default: MOLE's +-0.00005 A jitter is rounded away
 # entirely at VP_SCALE 1000, which is why the engine is a separate binary.
-MOLE_FLAGS="-DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L"
+# -ffp-contract=off as in native/build.sh: no fused multiply-add, so the C
+# matches the Tcl port and MOLE bit for bit on an FMA-targeting compiler.
+MOLE_FLAGS="-ffp-contract=off -DVP_SCALE=100000.0 -DVP_MAX_COORD=20000000L"
 
 if ! "$CC" -O2 $MOLE_FLAGS -o "$TMP/cases" "$SRC/mole/mole_predicate_cases.c" \
         "$SRC/voronoi/vor_predicates.c" -lm 2>"$TMP/err"; then
@@ -407,7 +409,7 @@ fi
 # structure is protein, no hydrogens, no nucleic acid, so backboneNames' H entry
 # and its whole nucleic half are never compared against MOLE. Both engines keep
 # their own copy of the set, and copies drift.
-if "$CC" -O2 -I "$SRC" -o "$TMP/classify" "$SRC/mole/mole_classify_dump.c" \
+if "$CC" -O2 -ffp-contract=off -I "$SRC" -o "$TMP/classify" "$SRC/mole/mole_classify_dump.c" \
         "$SRC/mole/mole_complex.c" "$SRC/mole/mole_rng.c" "$SRC/voronoi/vor_delaunay.c" \
         "$SRC/voronoi/vor_predicates.c" -lm 2>"$TMP/cerr"; then
     "$TMP/classify" > "$TMP/classify_c.txt"
@@ -506,7 +508,7 @@ fi
 # The old clamp (n=1, then evaluate two real points) was WRONG: it rejected 4
 # of 8 constructed degenerate cases that MOLE would keep. Both direct tests are
 # verified to fail on that old clamp.
-if [ -x "$TMP/fbtest" ] || "$CC" -O2 -I "$SRC" -o "$TMP/fbtest" \
+if [ -x "$TMP/fbtest" ] || "$CC" -O2 -ffp-contract=off -I "$SRC" -o "$TMP/fbtest" \
         "$SRC/mole/mole_filter_bottleneck_test.c" "$SRC/mole/mole_tunnel.c" \
         "$SRC/mole/mole_complex.c" "$SRC/mole/mole_rng.c" "$SRC/voronoi/vor_delaunay.c" \
         "$SRC/voronoi/vor_predicates.c" -lm 2>"$TMP/fberr"; then
@@ -577,7 +579,7 @@ sed 's/^/   /' "$TMP/out"
 # mole_build_flow and mole_sort_residues_by_chain are exposed (were
 # static/inline) so both are driven directly rather than through full protein
 # geometry. Both assertions verified to fail against the ordinal comparator.
-if "$CC" -O2 -I "$SRC" -o "$TMP/lrtest" "$SRC/mole/mole_lining_regression_test.c" \
+if "$CC" -O2 -ffp-contract=off -I "$SRC" -o "$TMP/lrtest" "$SRC/mole/mole_lining_regression_test.c" \
         "$SRC/mole/mole_lining.c" "$SRC/mole/mole_tunnel.c" "$SRC/mole/mole_complex.c" \
         "$SRC/mole/mole_rng.c" "$SRC/voronoi/vor_delaunay.c" "$SRC/voronoi/vor_predicates.c" \
         -lm 2>"$TMP/lrerr"; then
